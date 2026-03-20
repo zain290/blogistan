@@ -1,0 +1,2316 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { 
+  Search, 
+  PenTool, 
+  Image as ImageIcon, 
+  Download, 
+  Upload, 
+  Edit3, 
+  Check, 
+  Loader2, 
+  FileText,
+  TrendingUp,
+  ArrowRight,
+  Save,
+  X,
+  RefreshCw,
+  Palette,
+  Clock
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import Markdown from 'react-markdown';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+/**
+ * UTILITY: TAILWIND CLASS MERGING
+ * Combines Tailwind classes efficiently, handling conflicts.
+ */
+function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+type LottieOverlayProps = {
+  show: boolean;
+  label?: string;
+};
+
+function LottieOverlay({ show, label }: LottieOverlayProps) {
+  const [playerAvailable, setPlayerAvailable] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(window.customElements?.get('lottie-player'));
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.customElements?.get('lottie-player')) {
+      setPlayerAvailable(true);
+      return;
+    }
+
+    const scriptId = 'lottie-player-web-component';
+    if (document.getElementById(scriptId)) return;
+
+    const script = document.createElement('script');
+    script.id = scriptId;
+    script.src = 'https://unpkg.com/@lottiefiles/lottie-player@2.0.12/dist/lottie-player.js';
+    script.onload = () => setPlayerAvailable(Boolean(window.customElements?.get('lottie-player')));
+    script.async = true;
+    document.body.appendChild(script);
+  }, []);
+
+  if (!show) return null;
+
+  return (
+    <div className="fixed inset-0 z-[120] bg-white/70 backdrop-blur-sm flex items-center justify-center p-6">
+      <div className="bg-white/90 border border-black/10 rounded-3xl shadow-2xl px-8 py-6 flex flex-col items-center gap-3">
+        {playerAvailable
+          ? React.createElement('lottie-player', {
+              src: '/animations/sandy-loading-light.json',
+              background: 'transparent',
+              speed: '1',
+              loop: true,
+              autoplay: true,
+              style: { width: '180px', height: '180px' },
+            })
+          : (
+            <div
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: '50%',
+                border: '3px solid rgba(0,0,0,0.12)',
+                borderTopColor: 'rgba(0,0,0,0.45)',
+                animation: 'lottie-overlay-spin 0.9s linear infinite',
+              }}
+            />
+          )}
+        {label ? <p className="text-sm font-medium text-zinc-600">{label}</p> : null}
+      </div>
+      <style>
+        {`@keyframes lottie-overlay-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}
+      </style>
+    </div>
+  );
+}
+
+// Available image styles for regeneration
+const IMAGE_STYLES = [
+  { id: 'photographic', label: 'Photographic', description: 'Ultra-realistic cinematic photo' },
+  { id: 'illustrative', label: 'Illustrative', description: 'Modern digital illustration' },
+  { id: 'abstract', label: 'Abstract', description: 'Conceptual modern art' },
+  { id: 'minimalist', label: 'Minimalist', description: 'Clean and elegant aesthetic' },
+];
+
+// Allowed categories for blog uploads
+const ALLOWED_CATEGORIES = ['AI', 'Business', 'Crypto', 'Digital', 'News', 'Startups', 'Technology', 'Trends'];
+
+export default function App() {
+  // Local types (do not import server-side types into client bundle)
+  interface SEOData {
+    trendingKeywords: string[];
+    relatedTopics: string[];
+    searchVolumeInsights: string;
+  }
+  interface BlogPost {
+    title: string;
+    content: string;
+    excerpt: string;
+    seo: SEOData;
+    imageUrl?: string;
+    sources?: string[];
+  }
+  interface ScheduleEntry {
+    id: number;
+    title: string;
+    content: string;
+    seo?: SEOData;
+    imageUrl?: string;
+    category: string;
+    scheduledFor: string;
+    status: 'scheduled' | 'published' | 'canceled';
+    sources?: string[];
+  }
+  // --- STATE MANAGEMENT ---
+  const [topic, setTopic] = useState(''); // User's input topic
+  const [loading, setLoading] = useState(false); // Global loading state
+  const [step, setStep] = useState<'idle' | 'seo' | 'content' | 'image' | 'final'>('idle'); // Current generation step
+  const [blog, setBlog] = useState<BlogPost | null>(null); // The generated blog object
+  const [isEditing, setIsEditing] = useState(false); // Toggle for edit mode
+  const [uploading, setUploading] = useState(false); // State for server upload
+  const [uploadSuccess, setUploadSuccess] = useState(false); // Success feedback for upload
+  const [selectedStyle, setSelectedStyle] = useState('photographic'); // Current image style
+  const [regeneratingImage, setRegeneratingImage] = useState(false); // Specific loading for image regeneration
+  const [view, setView] = useState<'generator' | 'history' | 'manual'>('generator'); // Toggle between generator, manual editor, and saved blogs
+  const [savedBlogs, setSavedBlogs] = useState<any[]>([]); // List of blogs from the DB
+  const [showCategoryModal, setShowCategoryModal] = useState(false); // Show/hide category input modal
+  const [category, setCategory] = useState(''); // Category for the blog
+  const [categoryError, setCategoryError] = useState(''); // Category validation error
+  const [showUploadOptionsModal, setShowUploadOptionsModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [scheduleTime, setScheduleTime] = useState('');
+  const [scheduleCategory, setScheduleCategory] = useState('');
+  const [scheduleError, setScheduleError] = useState('');
+  const [scheduleSuccess, setScheduleSuccess] = useState(false);
+  const [scheduledBlogs, setScheduledBlogs] = useState<ScheduleEntry[]>([]);
+  const [scheduleSource, setScheduleSource] = useState<'generated' | 'manual'>('generated');
+  const [editingScheduleId, setEditingScheduleId] = useState<number | null>(null);
+  const [editingScheduleTime, setEditingScheduleTime] = useState('');
+  const [editingScheduleCategory, setEditingScheduleCategory] = useState('');
+  const [editingScheduleContent, setEditingScheduleContent] = useState('');
+  const [showScheduleQueueModal, setShowScheduleQueueModal] = useState(false);
+  const [scheduleAction, setScheduleAction] = useState<'create' | 'update'>('create');
+  const [viewingScheduleId, setViewingScheduleId] = useState<number | null>(null);
+
+  // Manual blog creator state (separate from AI-generated blog state)
+  const [manualTopic, setManualTopic] = useState('');
+  const [manualContent, setManualContent] = useState('');
+  const [manualImageUrl, setManualImageUrl] = useState('');
+  const [manualTrendingKeywords, setManualTrendingKeywords] = useState('');
+  const [manualRelatedTopics, setManualRelatedTopics] = useState('');
+  const [manualSearchVolumeInsights, setManualSearchVolumeInsights] = useState('');
+  const [manualSources, setManualSources] = useState('');
+  const [manualCategory, setManualCategory] = useState('');
+  const [manualCategoryError, setManualCategoryError] = useState('');
+  const [manualUploading, setManualUploading] = useState(false);
+  const [manualUploadSuccess, setManualUploadSuccess] = useState(false);
+  const [selectedBlogId, setSelectedBlogId] = useState<number | null>(null);
+  const [selectedBlogCategory, setSelectedBlogCategory] = useState<string>('');
+  const [updatingBlog, setUpdatingBlog] = useState(false);
+  const [updateSuccess, setUpdateSuccess] = useState(false);
+  const [deleteSuccess, setDeleteSuccess] = useState(false);
+  const [showImageUpload, setShowImageUpload] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isNavigating, setIsNavigating] = useState(false);
+  const [isScheduling, setIsScheduling] = useState(false);
+  const blogImageInputRef = useRef<HTMLInputElement>(null);
+  const navigationTimeoutRef = useRef<number | null>(null);
+
+  const handleBlogImageFile = (file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && blog) {
+        setBlog({ ...blog, imageUrl: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const blogRef = useRef<HTMLDivElement>(null); // Reference to the blog container for PDF export
+  const manualImageInputRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * FEATURE: FETCH SAVED BLOGS
+   * Retrieves all blogs from the SQLite database.
+   */
+  const fetchSavedBlogs = async () => {
+    try {
+      const response = await fetch('/api/blogs');
+      if (response.ok) {
+        const data = await response.json();
+        setSavedBlogs(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch blogs:", error);
+    }
+  };
+
+  const triggerNavigation = (nextView: 'generator' | 'history' | 'manual') => {
+    if (view === nextView) {
+      setIsMenuOpen(false);
+      return;
+    }
+    if (navigationTimeoutRef.current) {
+      window.clearTimeout(navigationTimeoutRef.current);
+    }
+    setIsNavigating(true);
+    setView(nextView);
+    navigationTimeoutRef.current = window.setTimeout(() => setIsNavigating(false), 450);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (navigationTimeoutRef.current) {
+        window.clearTimeout(navigationTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  /**
+   * CORE LOGIC: GENERATE BLOG
+   * Orchestrates the three-step generation process: SEO -> Content -> Image.
+   */
+  const handleGenerate = async () => {
+    if (!topic.trim()) return;
+    
+    setLoading(true);
+    setStep('seo');
+
+    try {
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',   // 🔥 THIS IS IMPORTANT
+        body: JSON.stringify({ topic, style: selectedStyle }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Generation failed');
+      }
+      const blogContent = await res.json();
+      setBlog(blogContent as BlogPost);
+      setStep('final');
+    } catch (error) {
+      console.error('Generation failed:', error);
+      alert('Something went wrong during generation. Please try again.');
+      setStep('idle');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /**
+   * FEATURE: REGENERATE IMAGE
+   * Allows the user to change the image style without regenerating the text.
+   */
+  const handleRegenerateImage = async () => {
+    if (!blog) return;
+    setRegeneratingImage(true);
+    try {
+      const res = await fetch('/api/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic, title: blog.title, style: selectedStyle }),
+      });
+      if (!res.ok) throw new Error('Image generation failed');
+      const { imageUrl } = await res.json();
+      setBlog({ ...blog, imageUrl });
+    } catch (error) {
+      console.error("Image regeneration failed:", error);
+      alert("Failed to regenerate image.");
+    } finally {
+      setRegeneratingImage(false);
+    }
+  };
+
+  /**
+   * FEATURE: DOWNLOAD PDF & JSON
+   * Generates a multi-page PDF and a separate JSON file as requested.
+   */
+  const handleDownloadAll = async () => {
+    if (!blogRef.current || !blog) return;
+    
+    setLoading(true); // Show loading while generating PDF
+    
+    try {
+      // 1. GENERATE PDF
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      const contentWidth = pageWidth - (margin * 2);
+
+      // PAGE 1: The Visual Blog
+      const canvas = await html2canvas(blogRef.current as HTMLElement, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        onclone: (clonedDoc) => {
+          const styleTags = clonedDoc.getElementsByTagName('style');
+          for (let i = 0; i < styleTags.length; i++) {
+            try {
+              styleTags[i].innerHTML = styleTags[i].innerHTML
+                .replace(/oklch\([^)]+\)/g, '#71717a')
+                .replace(/oklab\([^)]+\)/g, '#71717a');
+            } catch (e) { }
+          }
+
+          const blogEl = clonedDoc.querySelector('[data-pdf-target="true"]');
+          if (blogEl) {
+            (blogEl as HTMLElement).classList.add('pdf-safe');
+            const allElements = blogEl.querySelectorAll('*');
+            allElements.forEach((el: any) => {
+              const style = el.style;
+              if (style.color && (style.color.includes('okl') || style.color.includes('oklab'))) style.color = '#1a1a1a';
+              if (style.backgroundColor && (style.backgroundColor.includes('okl') || style.backgroundColor.includes('oklab'))) style.backgroundColor = '#ffffff';
+              if (style.borderColor && (style.borderColor.includes('okl') || style.borderColor.includes('oklab'))) style.borderColor = '#e5e7eb';
+            });
+          }
+        }
+      } as any);
+      
+      const imgData = canvas.toDataURL('image/jpeg', 0.8);
+      const imgProps = pdf.getImageProperties(imgData);
+      const pdfImgHeight = (imgProps.height * contentWidth) / imgProps.width;
+      
+      pdf.addImage(imgData, 'JPEG', margin, margin, contentWidth, pdfImgHeight);
+
+      // PAGE 2: Metadata
+      pdf.addPage();
+      pdf.setFontSize(22);
+      pdf.setTextColor(5, 150, 105);
+      pdf.text('Blog Metadata Summary', margin, 20);
+      
+      pdf.setFontSize(16);
+      pdf.setTextColor(0, 0, 0);
+      pdf.text(`Title: ${blog.title}`, margin, 40, { maxWidth: contentWidth });
+      
+      pdf.setFontSize(12);
+      pdf.setTextColor(100, 100, 100);
+      pdf.text('Trending Keywords:', margin, 60);
+      pdf.setFontSize(10);
+      pdf.text(blog.seo.trendingKeywords.join(', '), margin, 68, { maxWidth: contentWidth });
+      
+      pdf.setFontSize(12);
+      pdf.text('Related Topics:', margin, 85);
+      pdf.setFontSize(10);
+      pdf.text(blog.seo.relatedTopics.join(', '), margin, 93, { maxWidth: contentWidth });
+      
+      pdf.setFontSize(12);
+      pdf.text('Search Volume Insights:', margin, 110);
+      pdf.setFontSize(10);
+      pdf.setFont('helvetica', 'italic');
+      pdf.text(blog.seo.searchVolumeInsights, margin, 118, { maxWidth: contentWidth });
+
+      // PAGE 3: Raw JSON
+      pdf.addPage();
+      pdf.setFont('courier', 'normal');
+      pdf.setFontSize(14);
+      pdf.setTextColor(0, 0, 0);
+      pdf.text('Raw Integration JSON', margin, 20);
+      
+      pdf.setFontSize(8);
+      const jsonLines = pdf.splitTextToSize(JSON.stringify(blog, null, 2), contentWidth);
+      pdf.text(jsonLines, margin, 30);
+
+      pdf.save(`${blog.title.replace(/\s+/g, '_').toLowerCase()}_complete.pdf`);
+
+      const jsonString = JSON.stringify(blog, null, 2);
+      const blobData = new Blob([jsonString], { type: 'application/json' });
+      const url = URL.createObjectURL(blobData);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${blog.title.replace(/\s+/g, '_').toLowerCase()}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+    } catch (error) {
+      console.error("Download failed:", error);
+      alert("Failed to generate downloads. Check console for details.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  // catagories 
+
+  const parseAndValidateCategories = (raw: string): { categories: string[] } | { error: string } => {
+    const selected = raw
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    if (selected.length === 0) return { error: 'At least one category is required' };
+    if (selected.length > 3) return { error: 'Maximum 3 categories allowed' };
+
+    const normalized = selected.map((c) => {
+      const match = ALLOWED_CATEGORIES.find((a) => a.toLowerCase() === c.toLowerCase());
+      return match ?? c;
+    });
+
+    const invalid = normalized.filter(
+      (c) => !ALLOWED_CATEGORIES.some((a) => a.toLowerCase() === c.toLowerCase())
+    );
+
+    if (invalid.length > 0) {
+      return { error: `Invalid: ${invalid.join(', ')}. Use only: ${ALLOWED_CATEGORIES.join(', ')}` };
+    }
+
+  return { categories: normalized };
+  };
+
+  const splitList = (raw: string) =>
+    raw
+      .split(/,|\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const buildManualSeoData = (): SEOData => ({
+    trendingKeywords: splitList(manualTrendingKeywords),
+    relatedTopics: splitList(manualRelatedTopics),
+    searchVolumeInsights: manualSearchVolumeInsights.trim(),
+  });
+
+  const normalizeSources = (sources: string[]) => {
+    const cleaned = sources.map((s) => s.trim()).filter(Boolean);
+    return Array.from(new Set(cleaned));
+  };
+
+  const parseSourcesInput = (raw: string) =>
+    normalizeSources(
+      raw
+        .split(/,|\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+
+  const appendSourceCitation = (content: string, sources: string[]) => {
+    const cleanedContent = content.replace(/#+\s*Source Citation[\s\S]*$/i, '').trimEnd();
+    if (!sources.length) return cleanedContent || content;
+    const list = sources.map((url) => `- ${url}`).join('\n');
+    return `${cleanedContent}\n\n## Source Citation\n${list}`;
+  };
+
+  const formatScheduleLabel = (value: string) => {
+    const normalized = value.includes('T') ? value : value.replace(' ', 'T');
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return parsed.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  };
+
+  const toMysqlLocalDateTime = (localValue: string) => {
+    if (!localValue) return localValue;
+    const normalized = localValue.includes('T') ? localValue : localValue.replace(' ', 'T');
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) return localValue;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const yyyy = parsed.getFullYear();
+    const mm = pad(parsed.getMonth() + 1);
+    const dd = pad(parsed.getDate());
+    const hh = pad(parsed.getHours());
+    const min = pad(parsed.getMinutes());
+    return `${yyyy}-${mm}-${dd} ${hh}:${min}:00`;
+  };
+
+  const toLocalInputValue = (value: string) => {
+    if (!value) return value;
+    if (value.includes('T')) return value.slice(0, 16);
+    return value.replace(' ', 'T').slice(0, 16);
+  };
+
+  const emptySeo: SEOData = { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
+
+  const normalizeSchedule = (row: any): ScheduleEntry => {
+    let parsedSeo = emptySeo;
+    if (row?.seo_data) {
+      try {
+        parsedSeo = JSON.parse(row.seo_data);
+      } catch {
+        parsedSeo = emptySeo;
+      }
+    }
+    let parsedSources: string[] = [];
+    if (row?.sources_json) {
+      try {
+        parsedSources = JSON.parse(row.sources_json);
+      } catch {
+        parsedSources = [];
+      }
+    }
+    return {
+      id: Number(row.id),
+      title: row.topic,
+      content: row.content,
+      seo: parsedSeo,
+      imageUrl: row.image_url || undefined,
+      category: row.category || '',
+      scheduledFor: row.scheduled_for,
+      status: row.status || 'scheduled',
+      sources: parsedSources,
+    };
+  };
+
+  const fetchScheduledBlogs = async () => {
+    try {
+      const res = await fetch('/api/schedules', { credentials: 'include' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const normalized = (data || []).map(normalizeSchedule);
+      setScheduledBlogs(normalized);
+      return normalized as ScheduleEntry[];
+    } catch (error) {
+      console.error('Failed to fetch schedules:', error);
+    }
+    return [] as ScheduleEntry[];
+  };
+
+  useEffect(() => {
+    if (!showScheduleQueueModal && scheduledBlogs.length === 0) return;
+    const interval = window.setInterval(() => {
+      fetchScheduledBlogs();
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [showScheduleQueueModal, scheduledBlogs.length]);
+
+  const handleOpenUploadOptions = () => {
+    if (!blog) return;
+    setScheduleSource('generated');
+    setScheduleAction(viewingScheduleId !== null ? 'update' : 'create');
+    setShowUploadOptionsModal(true);
+  };
+
+  const handleUploadNow = () => {
+    setShowUploadOptionsModal(false);
+    if (scheduleSource === 'manual') {
+      handleManualUpload();
+      return;
+    }
+    setShowCategoryModal(true);
+  };
+
+  const handleScheduleCreate = async () => {
+    if (scheduleAction === 'update') {
+      if (viewingScheduleId === null) return;
+      if (!scheduleTime) {
+        setScheduleError('Please select a schedule time');
+        return;
+      }
+      setIsScheduling(true);
+      try {
+        await fetch(`/api/schedules/${viewingScheduleId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ scheduledFor: toMysqlLocalDateTime(scheduleTime) }),
+        });
+        await fetchScheduledBlogs();
+      } catch (error) {
+        console.error('Schedule update failed:', error);
+      } finally {
+        setIsScheduling(false);
+      }
+      setShowScheduleModal(false);
+      setShowUploadOptionsModal(false);
+      setScheduleTime('');
+      setScheduleSuccess(true);
+      setView('generator');
+      setStep('idle');
+      setBlog(null);
+      setTimeout(() => setScheduleSuccess(false), 3000);
+      return;
+    }
+    if (scheduleSource === 'generated' && !blog) return;
+    if (scheduleSource === 'manual' && (!manualTopic.trim() || !manualContent.trim())) return;
+    if (!scheduleTime) {
+      setScheduleError('Please select a schedule time');
+      return;
+    }
+    const catResult = parseAndValidateCategories(scheduleCategory);
+    if ('error' in catResult) {
+      setScheduleError(catResult.error);
+      return;
+    }
+    const normalizedCategory = catResult.categories.join(', ');
+    setScheduleError('');
+    setIsScheduling(true);
+    try {
+      const sources = scheduleSource === 'manual'
+        ? parseSourcesInput(manualSources)
+        : normalizeSources(blog?.sources || []);
+      const contentWithSources = appendSourceCitation(
+        scheduleSource === 'manual' ? applyHardBreaksOutsideCode(manualContent.trim()) : blog!.content,
+        sources
+      );
+      await fetch('/api/schedules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          topic: scheduleSource === 'manual' ? manualTopic.trim() : blog!.title,
+          content: contentWithSources,
+          seoData: scheduleSource === 'manual' ? buildManualSeoData() : blog!.seo,
+          imageUrl: scheduleSource === 'manual' ? manualImageUrl.trim() || undefined : blog!.imageUrl,
+          category: normalizedCategory,
+          scheduledFor: toMysqlLocalDateTime(scheduleTime),
+          sources,
+        }),
+      });
+      await fetchScheduledBlogs();
+    } catch (error) {
+      console.error('Schedule create failed:', error);
+    } finally {
+      setIsScheduling(false);
+    }
+    setShowScheduleModal(false);
+    setShowUploadOptionsModal(false);
+    setScheduleTime('');
+    setScheduleCategory('');
+    setScheduleSuccess(true);
+    setViewingScheduleId(null);
+    setView('generator');
+    setStep('idle');
+    setBlog(null);
+    setTimeout(() => setScheduleSuccess(false), 3000);
+  };
+
+  const handleOpenManualUploadOptions = () => {
+    const trimmedTopic = manualTopic.trim();
+    const trimmedContent = manualContent.trim();
+    if (!trimmedTopic) {
+      alert('Topic/Title is required');
+      return;
+    }
+    if (!trimmedContent) {
+      alert('Content is required');
+      return;
+    }
+    if (!manualCategory.trim()) {
+      setManualCategoryError('At least one category is required');
+      return;
+    }
+    setScheduleSource('manual');
+    setScheduleAction('create');
+    setShowUploadOptionsModal(true);
+  };
+
+  const handleStartScheduleEdit = (entry: ScheduleEntry) => {
+    setEditingScheduleId(entry.id);
+    setEditingScheduleTime(entry.scheduledFor);
+    setEditingScheduleCategory(entry.category);
+    setEditingScheduleContent(entry.content);
+    setScheduleError('');
+  };
+
+  const handleCancelScheduleEdit = () => {
+    setEditingScheduleId(null);
+    setEditingScheduleTime('');
+    setEditingScheduleCategory('');
+    setEditingScheduleContent('');
+    setScheduleError('');
+  };
+
+  const handleUpdateSchedule = () => {
+    if (editingScheduleId === null) return;
+    if (!editingScheduleTime) {
+      setScheduleError('Please select a schedule time');
+      return;
+    }
+    const catResult = parseAndValidateCategories(editingScheduleCategory);
+    if ('error' in catResult) {
+      setScheduleError(catResult.error);
+      return;
+    }
+    const normalizedCategory = catResult.categories.join(', ');
+    setScheduledBlogs((prev) =>
+      prev.map((entry) =>
+        entry.id === editingScheduleId
+          ? { ...entry, scheduledFor: editingScheduleTime, category: normalizedCategory, content: editingScheduleContent }
+          : entry
+      )
+    );
+    handleCancelScheduleEdit();
+  };
+
+  const handleUpdateScheduledBlog = async () => {
+    if (viewingScheduleId === null || !blog) return;
+    const sources = normalizeSources(blog.sources || []);
+    const contentWithSources = appendSourceCitation(blog.content, sources);
+    setIsScheduling(true);
+    try {
+      await fetch(`/api/schedules/${viewingScheduleId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          topic: blog.title,
+          content: contentWithSources,
+          seoData: blog.seo,
+          imageUrl: blog.imageUrl,
+          category: category,
+          sources,
+        }),
+      });
+      await fetchScheduledBlogs();
+    } catch (error) {
+      console.error('Schedule update failed:', error);
+    } finally {
+      setIsScheduling(false);
+    }
+    setUpdateSuccess(true);
+    setTimeout(() => setUpdateSuccess(false), 3000);
+  };
+
+  const handleOpenScheduleQueue = async (id?: number) => {
+    setShowScheduleQueueModal(true);
+    const list = scheduledBlogs.length === 0 ? await fetchScheduledBlogs() : scheduledBlogs;
+    if (id) {
+      const entry = list.find((b) => b.id === id);
+      if (entry) {
+        setBlog({
+          title: entry.title,
+          content: entry.content,
+          excerpt: '',
+          seo: entry.seo || emptySeo,
+          imageUrl: entry.imageUrl,
+          sources: entry.sources || [],
+        });
+        setTopic(entry.title);
+        setCategory(entry.category);
+        setSelectedBlogId(null);
+        setSelectedBlogCategory(entry.category);
+        setView('generator');
+        setStep('final');
+        setIsEditing(false);
+        setViewingScheduleId(entry.id);
+        setUpdateSuccess(false);
+        setShowScheduleQueueModal(false);
+        setIsMenuOpen(false);
+      }
+    }
+  };
+
+  const handleDeleteSchedule = async (id: number) => {
+    const confirmDelete = window.confirm('Delete this scheduled upload?');
+    if (!confirmDelete) return;
+    setIsScheduling(true);
+    try {
+      await fetch(`/api/schedules/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      await fetchScheduledBlogs();
+    } catch (error) {
+      console.error('Failed to delete schedule:', error);
+    } finally {
+      setIsScheduling(false);
+    }
+    if (editingScheduleId === id) {
+      handleCancelScheduleEdit();
+    }
+  };
+
+  const applyHardBreaksOutsideCode = (value: string) => {
+    const parts = value.split(/```/);
+    const withBreaks = parts.map((part, index) => {
+      if (index % 2 === 1) return part;
+      return part.replace(/([^\n])\n(?!\n)/g, '$1  \n');
+    });
+    return withBreaks.join('```');
+  };
+
+  /**
+   * FEATURE: UPLOAD TO SERVER
+   * Sends the blog data (including the base64 image) to our local SQLite backend.
+   */
+const handleUpload = async () => {
+  if (!blog) return;
+
+  const catResult = parseAndValidateCategories(category);
+  if ('error' in catResult) {
+    setCategoryError(catResult.error);
+    return;
+  }
+
+  setCategoryError('');
+  setUploading(true);
+  try {
+    const sources = normalizeSources(blog.sources || []);
+    const contentWithSources = appendSourceCitation(blog.content, sources);
+    const response = await fetch('/api/blogs/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        topic,
+        content: contentWithSources,
+        seoData: blog.seo,
+        imageUrl: blog.imageUrl,
+        category: catResult.categories.join(', '), // Normalized string for your DB
+        sources,
+      }),
+    });
+    if (response.ok) {
+      setUploadSuccess(true);
+      setShowCategoryModal(false);
+      setCategory('');
+      setCategoryError('');
+      setView('generator');
+      setStep('idle');
+      setBlog(null);
+      setTimeout(() => setUploadSuccess(false), 3000);
+    }
+  } catch (error) {
+    console.error("Upload failed:", error);
+  } finally {
+    setUploading(false);
+  }
+};
+
+  const handleManualUpload = async () => {
+    const trimmedTopic = manualTopic.trim();
+    const trimmedContent = manualContent.trim();
+
+    if (!trimmedTopic) {
+      alert('Topic/Title is required');
+      return;
+    }
+    if (!trimmedContent) {
+      alert('Content is required');
+      return;
+    }
+
+    const catResult = parseAndValidateCategories(manualCategory);
+    if ('error' in catResult) {
+      setManualCategoryError(catResult.error);
+      return;
+    }
+
+    const seoData: SEOData = buildManualSeoData();
+    const sources = parseSourcesInput(manualSources);
+    const contentWithSources = appendSourceCitation(applyHardBreaksOutsideCode(trimmedContent), sources);
+
+    setManualCategoryError('');
+    setManualUploading(true);
+    try {
+      const response = await fetch('/api/blogs/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          topic: trimmedTopic,
+          content: contentWithSources,
+          seoData,
+          imageUrl: manualImageUrl.trim() || undefined,
+          category: catResult.categories.join(', '),
+          sources,
+        }),
+      });
+
+      if (response.ok) {
+        setManualUploadSuccess(true);
+        setView('generator');
+        setStep('idle');
+        setManualSources('');
+        setTimeout(() => setManualUploadSuccess(false), 3000);
+      }
+    } catch (error) {
+      console.error('Manual upload failed:', error);
+    } finally {
+      setManualUploading(false);
+    }
+  };
+
+  const handleManualImageFile = (file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setManualImageUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDeleteBlog = async (id: number) => {
+    const confirmDelete = window.confirm('Delete this blog permanently? This action cannot be undone.');
+    if (!confirmDelete) return;
+    
+    try {
+      const response = await fetch(`/api/blogs/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        console.error('Delete failed:', errorData);
+        alert(errorData.error || 'Failed to delete blog. You may need to log in as admin.');
+        return;
+      }
+      
+      // Successfully deleted - update local state
+      setDeleteSuccess(true);
+      setTimeout(() => setDeleteSuccess(false), 3000);
+      setSavedBlogs((prev) => prev.filter((b) => b.id !== id));
+      if (selectedBlogId === id) {
+        setSelectedBlogId(null);
+        setBlog(null);
+        setStep('idle');
+      }
+    } catch (error) {
+      console.error('Delete failed:', error);
+      alert('Failed to delete blog. Please try again.');
+    }
+  };
+
+  const handleUpdateBlog = async () => {
+    if (!blog || selectedBlogId === null) return;
+    setUpdatingBlog(true);
+    try {
+      const sources = normalizeSources(blog.sources || []);
+      const contentWithSources = appendSourceCitation(blog.content, sources);
+      const response = await fetch(`/api/blogs/${selectedBlogId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          topic: blog.title,
+          content: applyHardBreaksOutsideCode(contentWithSources),
+          seoData: blog.seo,
+          imageUrl: blog.imageUrl,
+          category: selectedBlogCategory,
+          sources,
+        }),
+      });
+      if (response.ok) {
+        setUpdateSuccess(true);
+        setTimeout(() => setUpdateSuccess(false), 3000);
+        setSavedBlogs((prev) =>
+          prev.map((b) =>
+            b.id === selectedBlogId
+              ? {
+                  ...b,
+                  topic: blog.title,
+                  content: applyHardBreaksOutsideCode(contentWithSources),
+                  seo_data: JSON.stringify(blog.seo),
+                  image_url: blog.imageUrl,
+                  category: selectedBlogCategory,
+                  sources_json: JSON.stringify(sources),
+                }
+              : b
+          )
+        );
+      }
+    } catch (error) {
+      console.error('Update failed:', error);
+    } finally {
+      setUpdatingBlog(false);
+    }
+  };
+
+  /**
+   * FEATURE: SAVE EDITS
+   * Updates the local blog state with user-modified content.
+   */
+  const handleSaveEdit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    if (blog) {
+      const updatedSources = parseSourcesInput(String(formData.get('sources') || ''));
+      const updatedContent = String(formData.get('content') || '');
+      setBlog({
+        ...blog,
+        title: formData.get('title') as string,
+        content: appendSourceCitation(updatedContent, updatedSources),
+        sources: updatedSources,
+      });
+    }
+    setIsEditing(false);
+  };
+
+  const sortedScheduledBlogs = useMemo(() => {
+    return [...scheduledBlogs].sort((a, b) => {
+      const timeA = new Date(a.scheduledFor).getTime();
+      const timeB = new Date(b.scheduledFor).getTime();
+      if (Number.isNaN(timeA) || Number.isNaN(timeB)) return 0;
+      return timeB - timeA;
+    });
+  }, [scheduledBlogs]);
+
+  const showLottieOverlay =
+    loading || uploading || manualUploading || updatingBlog || regeneratingImage || isNavigating || isScheduling;
+  const lottieLabel = isNavigating
+    ? 'Switching view...'
+    : uploading || manualUploading || updatingBlog || isScheduling
+    ? 'Uploading to database...'
+    : regeneratingImage
+    ? 'Regenerating image...'
+    : loading
+    ? 'Generating content...'
+    : 'Working...';
+
+  return (
+    <div
+      className="min-h-screen bg-[#FFFCFA] text-[#1A1A1A] selection:bg-orange-100"
+      style={{ fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}
+    >
+      <LottieOverlay show={showLottieOverlay} label={lottieLabel} />
+      <header className="border-b border-black/5 bg-white/80 backdrop-blur-md sticky top-0 z-50">
+        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-8">
+            <div className="flex items-center gap-2 cursor-pointer" onClick={() => { triggerNavigation('generator'); setStep('idle'); setIsMenuOpen(false); }}>
+              <div className="w-8 h-8 bg-[#E8391D] rounded-full flex items-center justify-center text-white" style={{ boxShadow: '0 4px 10px rgba(232,57,29,0.2)' }}>
+                <span className="font-bold text-sm leading-none">C</span>
+              </div>
+              <span className="font-bold text-lg tracking-tight">Candy</span>
+            </div>
+            
+            <nav className="hidden md:flex items-center gap-1 bg-zinc-100 p-1 rounded-xl">
+              <button 
+                onClick={() => triggerNavigation('generator')}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
+                  view === 'generator' ? "bg-white shadow-sm text-[#E8391D]" : "text-zinc-500 hover:text-zinc-800"
+                )}
+              >
+                Generator
+              </button>
+              <button 
+                onClick={() => triggerNavigation('manual')}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
+                  view === 'manual' ? "bg-white shadow-sm text-[#E8391D]" : "text-zinc-500 hover:text-zinc-800"
+                )}
+              >
+                Manual
+              </button>
+              <button 
+                onClick={() => { triggerNavigation('history'); fetchSavedBlogs(); }}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
+                  view === 'history' ? "bg-white shadow-sm text-[#E8391D]" : "text-zinc-500 hover:text-zinc-800"
+                )}
+              >
+                Saved Blogs
+              </button>
+              <button 
+                onClick={() => handleOpenScheduleQueue()}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
+                  showScheduleQueueModal ? "bg-white shadow-sm text-[#E8391D]" : "text-zinc-500 hover:text-zinc-800"
+                )}
+              >
+                Queue
+              </button>
+            </nav>
+          </div>
+          
+          {/* Mobile Menu (BlogWebsite-style dropdown) */}
+          <AnimatePresence>
+            {isMenuOpen && (
+              <>
+                <motion.div 
+                  className="fixed inset-0 bg-black/20 z-[99] md:hidden"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setIsMenuOpen(false)}
+                />
+                <motion.div
+                  initial={{ opacity: 0, y: -12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -12 }}
+                  transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                  className="fixed left-3 right-3 top-[68px] z-[100] md:hidden rounded-2xl border border-black/10 bg-white/90 backdrop-blur-xl shadow-2xl"
+                >
+                  <div className="p-3 space-y-2">
+                    {[
+                      { key: 'generator', label: 'Generator', action: () => triggerNavigation('generator') },
+                      { key: 'manual', label: 'Manual', action: () => triggerNavigation('manual') },
+                      { key: 'history', label: 'Saved Blogs', action: () => { triggerNavigation('history'); fetchSavedBlogs(); } },
+                      { key: 'queue', label: 'Queue', action: () => handleOpenScheduleQueue() },
+                    ].map((item) => (
+                      <button
+                        key={item.key}
+                        onClick={() => { item.action(); setIsMenuOpen(false); }}
+                        className={cn(
+                          "w-full text-left px-4 py-3 rounded-xl text-sm font-semibold transition-all",
+                          view === item.key ? "bg-[#E8391D] text-white" : "text-zinc-700 hover:bg-zinc-100"
+                        )}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+          
+          <div className="flex items-center gap-2">
+            <motion.button
+              whileTap={{ scale: 0.92 }}
+              className="md:hidden w-10 h-10 rounded-full border border-black/10 bg-white/80 hover:bg-white transition-colors flex flex-col items-center justify-center gap-1"
+              onClick={() => setIsMenuOpen((prev) => !prev)}
+              aria-label="Toggle menu"
+            >
+              <motion.span
+                animate={{ rotate: isMenuOpen ? 45 : 0, y: isMenuOpen ? 5 : 0 }}
+                className="w-5 h-0.5 bg-[#1A1A1A] block"
+              />
+              <motion.span
+                animate={{ opacity: isMenuOpen ? 0 : 1 }}
+                className="w-5 h-0.5 bg-[#1A1A1A] block"
+              />
+              <motion.span
+                animate={{ rotate: isMenuOpen ? -45 : 0, y: isMenuOpen ? -5 : 0 }}
+                className="w-5 h-0.5 bg-[#1A1A1A] block"
+              />
+            </motion.button>
+            {view === 'generator' && blog && step === 'final' && (
+              <button
+                className="md:hidden p-2 rounded-full border border-black/10 bg-white/80 hover:bg-white transition-colors"
+                onClick={handleOpenUploadOptions}
+                aria-label="Upload blog"
+              >
+                <Upload size={16} />
+              </button>
+            )}
+            {view === 'generator' && blog && step === 'final' && (
+              <button
+                className="md:hidden p-2 rounded-full border border-black/10 bg-white/80 hover:bg-white transition-colors"
+                onClick={() => setIsEditing(!isEditing)}
+                aria-label="Edit content"
+                title="Edit Content"
+              >
+                <Edit3 size={16} />
+              </button>
+            )}
+            {view === 'generator' && blog && step === 'final' && (
+              <div className="hidden md:flex items-center gap-3">
+              <button 
+                onClick={() => setIsEditing(!isEditing)}
+                className="p-2 hover:bg-black/5 rounded-full transition-colors"
+                title="Edit Content"
+              >
+                <Edit3 size={20} />
+              </button>
+              {selectedBlogId !== null && (
+                <button
+                  onClick={handleUpdateBlog}
+                  disabled={updatingBlog}
+                  className={cn(
+                    "flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all active:scale-95",
+                    updateSuccess ? "bg-emerald-600 text-white" : "bg-emerald-600 text-white hover:brightness-95",
+                    updatingBlog && "opacity-60"
+                  )}
+                >
+                  {updatingBlog ? <Loader2 size={16} className="animate-spin" /> : updateSuccess ? <Check size={16} /> : <Save size={16} />}
+                  {updateSuccess ? 'Updated' : 'Update'}
+                </button>
+              )}
+              {viewingScheduleId === null && (
+                <button 
+                  onClick={handleDownloadAll}
+                  disabled={loading}
+                  className="flex items-center gap-2 px-4 py-2 bg-black text-white rounded-full text-sm font-medium hover:bg-zinc-800 transition-all active:scale-95 disabled:opacity-50"
+                >
+                  {loading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                  Export All
+                </button>
+              )}
+              <button 
+                onClick={handleOpenUploadOptions}
+                disabled={uploading}
+                className={cn(
+                  "flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all active:scale-95",
+                  uploadSuccess ? "bg-[#E8391D] text-white" : "bg-[#E8391D] text-white hover:brightness-95"
+                )}
+              >
+                {uploading ? <Loader2 size={16} className="animate-spin" /> : uploadSuccess ? <Check size={16} /> : <Upload size={16} />}
+                {uploadSuccess ? 'Uploaded' : 'Upload'}
+              </button>
+            </div>
+            )}
+            {viewingScheduleId !== null && view === 'generator' && blog && step === 'final' && (
+              <button
+                onClick={handleUpdateScheduledBlog}
+                className={cn(
+                  "flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all active:scale-95",
+                  updateSuccess ? "bg-emerald-600 text-white" : "bg-emerald-600 text-white hover:brightness-95"
+                )}
+              >
+                {updateSuccess ? <Check size={16} /> : <Save size={16} />}
+                {updateSuccess ? 'Updated' : 'Update'}
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-6 py-12">
+        {view === 'history' ? (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="space-y-8"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-3xl font-bold tracking-tight">Saved Blogs</h2>
+                <p className="text-zinc-500">Access your previously generated content from the SQLite database.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {deleteSuccess && (
+                  <span className="text-emerald-600 text-sm font-medium flex items-center gap-1">
+                    <Check size={16} /> Blog deleted successfully
+                  </span>
+                )}
+              <button 
+                onClick={fetchSavedBlogs}
+                className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
+                title="Refresh"
+              >
+                <RefreshCw size={20} className="text-zinc-400" />
+              </button>
+              </div>
+            </div>
+
+            {savedBlogs.length === 0 ? (
+              <div className="py-20 text-center border-2 border-dashed border-zinc-200 rounded-3xl">
+                <FileText size={48} className="mx-auto text-zinc-200 mb-4" />
+                <p className="text-zinc-400 font-medium">No blogs saved yet. Generate one to see it here!</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {savedBlogs.map((b) => (
+                  <motion.div 
+                    key={b.id}
+                    whileHover={{ y: -4 }}
+                    className="bg-white border border-black/5 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all group"
+                  >
+                    {b.image_url && (
+                      <div className="aspect-video overflow-hidden">
+                        <img 
+                          src={b.image_url} 
+                          alt={b.topic} 
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      </div>
+                    )}
+                    <div className="p-6 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-[#E8391D] bg-orange-50 px-2 py-0.5 rounded">
+                          {new Date(b.created_at).toLocaleDateString()}
+                        </span>
+                        <button
+                          onClick={() => handleDeleteBlog(b.id)}
+                          className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-red-500 bg-red-50 rounded hover:bg-red-100 transition-colors"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                      <h3 className="text-xl font-bold leading-tight line-clamp-2">{b.topic}</h3>
+                      <button 
+                        onClick={() => {
+                          const seo = JSON.parse(b.seo_data);
+                          let sources: string[] = [];
+                          if (b.sources_json) {
+                            try {
+                              sources = JSON.parse(b.sources_json);
+                            } catch {
+                              sources = [];
+                            }
+                          }
+                          setBlog({
+                            title: b.topic,
+                            content: b.content,
+                            excerpt: '',
+                            seo,
+                            imageUrl: b.image_url,
+                            sources,
+                          });
+                          setSelectedBlogId(b.id);
+                          setViewingScheduleId(null);
+                          setSelectedBlogCategory(b.category || '');
+                          setTopic(b.topic);
+                          setStep('final');
+                          triggerNavigation('generator');
+                        }}
+                        className="w-full py-3 bg-zinc-50 text-zinc-600 rounded-xl text-sm font-bold hover:bg-[#E8391D] hover:text-white transition-all flex items-center justify-center gap-2"
+                      >
+                        View Details
+                        <ArrowRight size={16} />
+                      </button>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        ) : view === 'manual' ? (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="space-y-8"
+          >
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-3xl font-bold tracking-tight">Manual Blog Creator</h2>
+                <p className="text-zinc-500">Fill everything yourself, then upload to the server.</p>
+              </div>
+                <button
+                  onClick={() => triggerNavigation('generator')}
+                  className="px-4 py-2 bg-zinc-100 text-zinc-700 rounded-xl text-sm font-bold hover:bg-zinc-200 transition-all"
+                >
+                  Back to Generator
+                </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+              <div className="lg:col-span-6 bg-white p-8 rounded-3xl border border-black/5 shadow-xl space-y-6">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Topic / Title</label>
+                  <input
+                    value={manualTopic}
+                    onChange={(e) => setManualTopic(e.target.value)}
+                    placeholder="e.g., The Future of Sustainable Living"
+                    className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-lg font-bold focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Cover Image URL (optional)</label>
+                  <div className="flex flex-col md:flex-row gap-3">
+                    <input
+                      value={manualImageUrl}
+                      onChange={(e) => setManualImageUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                    />
+                    <input
+                      ref={manualImageInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleManualImageFile(e.target.files?.[0])}
+                      className="hidden"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => manualImageInputRef.current?.click()}
+                        className="px-4 py-3 bg-zinc-100 text-zinc-700 rounded-xl text-xs font-bold hover:bg-zinc-200 transition-all whitespace-nowrap"
+                      >
+                        Upload Image
+                      </button>
+                      {manualImageUrl.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setManualImageUrl('')}
+                          className="px-3 py-3 bg-zinc-100 text-zinc-700 rounded-xl text-xs font-bold hover:bg-zinc-200 transition-all"
+                          aria-label="Clear image"
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Categories (comma-separated, max 3)</label>
+                  <input
+                    value={manualCategory}
+                    onChange={(e) => {
+                      setManualCategory(e.target.value);
+                      if (manualCategoryError) setManualCategoryError('');
+                    }}
+                    placeholder="AI, Business, Technology"
+                    required
+                    className={cn(
+                      "w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent",
+                      manualCategoryError ? "border-red-500 focus:ring-red-500/20" : "border-black/10 focus:ring-[#E8391D]"
+                    )}
+                  />
+                  {manualCategoryError ? (
+                    <p className="text-xs text-red-500 animate-in fade-in slide-in-from-top-1">{manualCategoryError}</p>
+                  ) : (
+                    <p className="text-xs text-zinc-400">Allowed: {ALLOWED_CATEGORIES.join(', ')}</p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Trending Keywords</label>
+                    <textarea
+                      value={manualTrendingKeywords}
+                      onChange={(e) => setManualTrendingKeywords(e.target.value)}
+                      placeholder="keyword 1, keyword 2, keyword 3"
+                      className="w-full min-h-[110px] px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E8391D] text-sm"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Related Topics</label>
+                    <textarea
+                      value={manualRelatedTopics}
+                      onChange={(e) => setManualRelatedTopics(e.target.value)}
+                      placeholder="topic 1, topic 2, topic 3"
+                      className="w-full min-h-[110px] px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E8391D] text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Search Volume Insights</label>
+                  <textarea
+                    value={manualSearchVolumeInsights}
+                    onChange={(e) => setManualSearchVolumeInsights(e.target.value)}
+                    placeholder="Add any notes/insights..."
+                    className="w-full min-h-[90px] px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E8391D] text-sm"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Source Citations (one per line or comma)</label>
+                  <textarea
+                    value={manualSources}
+                    onChange={(e) => setManualSources(e.target.value)}
+                    placeholder="https://example.com\nhttps://example.org"
+                    className="w-full min-h-[90px] px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E8391D] text-sm"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Content (Markdown)</label>
+                  <textarea
+                    value={manualContent}
+                    onChange={(e) => setManualContent(e.target.value)}
+                    placeholder="# Heading\n\nWrite your post here..."
+                    className="w-full min-h-[260px] px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E8391D] text-sm font-mono"
+                  />
+                </div>
+
+                <button
+                  onClick={handleOpenManualUploadOptions}
+                  disabled={manualUploading || !manualCategory.trim()}
+                  className={cn(
+                    "w-full py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 active:scale-95",
+                    manualUploading || !manualCategory.trim()
+                      ? "bg-zinc-200 text-zinc-500"
+                      : "bg-[#E8391D] text-white hover:brightness-95 shadow-lg shadow-orange-500/20"
+                  )}
+                >
+                  {manualUploading ? (
+                    <><Loader2 size={18} className="animate-spin" /> Uploading...</>
+                  ) : manualUploadSuccess ? (
+                    <><Check size={18} /> Uploaded</>
+                  ) : (
+                    <><Upload size={18} /> Upload Manual Blog</>
+                  )}
+                </button>
+              </div>
+
+              <div className="lg:col-span-6 space-y-6">
+                {manualImageUrl.trim() ? (
+                  <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg">
+                    <div className="aspect-video overflow-hidden rounded-2xl bg-zinc-100">
+                      <img
+                        src={manualImageUrl.trim()}
+                        alt={manualTopic || 'Manual blog cover'}
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="bg-white p-8 rounded-3xl border border-black/5 shadow-xl space-y-6">
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#E8391D] bg-orange-50 px-2 py-0.5 rounded">
+                      Live Preview
+                    </span>
+                    <h3 className="text-2xl font-bold leading-tight">{manualTopic || 'Untitled post'}</h3>
+                    <p className="text-zinc-400 text-sm">{new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>
+                  </div>
+                  <div className="prose prose-zinc prose-lg max-w-none" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
+                    <Markdown>
+                      {applyHardBreaksOutsideCode(manualContent || 'Start writing on the left to see the preview here.')}
+                    </Markdown>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        ) : (
+          <>
+        <AnimatePresence mode="wait">
+          {step === 'idle' && (
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="text-center space-y-8 py-12"
+            >
+              <div className="space-y-4">
+                <h1 className="text-5xl md:text-7xl font-bold tracking-tighter leading-[1.1]">
+                  Craft your next <br />
+                  <span className="text-[#E8391D] italic serif">viral blog post.</span>
+                </h1>
+                <p className="text-zinc-500 text-lg max-w-xl mx-auto">
+                  Humanized content, SEO-optimized keywords, and ultra-realistic Candy images. All in one place.
+                </p>
+              </div>
+
+              <div className="max-w-2xl mx-auto relative group">
+                <input 
+                  type="text"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  placeholder="Enter a blog topic (e.g., The Future of Sustainable Living)"
+                  className="w-full px-8 py-6 bg-white border border-black/10 rounded-3xl text-xl focus:outline-none focus:ring-4 focus:ring-[#E8391D]/10 focus:border-[#E8391D] transition-all shadow-xl shadow-black/5"
+                  onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
+                />
+                <button 
+                  onClick={handleGenerate}
+                  disabled={!topic.trim() || loading}
+                  className="absolute right-3 top-3 bottom-3 px-8 bg-[#E8391D] text-white rounded-2xl font-semibold hover:brightness-95 transition-all disabled:opacity-50 flex items-center gap-2"
+                >
+                  {loading ? <Loader2 className="animate-spin" /> : <ArrowRight />}
+                  Generate
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-3">
+                <button
+                    onClick={() => {
+                      setManualTopic(topic);
+                      triggerNavigation('manual');
+                    }}
+                  className="px-6 py-3 bg-white border border-black/10 rounded-2xl text-sm font-bold hover:border-[#E8391D] hover:text-[#E8391D] transition-all flex items-center gap-2 shadow-sm"
+                >
+                  <PenTool size={16} />
+                  Create Blog Manually
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {loading && (
+          <div className="max-w-2xl mx-auto py-20 space-y-12">
+            <div className="flex flex-col items-center text-center space-y-6">
+              <div className="relative">
+                <div className="w-20 h-20 border-4 border-orange-100 rounded-full border-t-[#E8391D] animate-spin" />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  {step === 'seo' && <TrendingUp className="text-[#E8391D]" />}
+                  {step === 'content' && <PenTool className="text-[#E8391D]" />}
+                  {step === 'image' && <ImageIcon className="text-[#E8391D]" />}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-2xl font-bold">
+                  {step === 'seo' && "Analyzing Trends..."}
+                  {step === 'content' && "Writing Humanized Content..."}
+                  {step === 'image' && "Generating Realistic Visuals..."}
+                </h2>
+                <p className="text-zinc-500">This will take about 30-60 seconds. Quality takes time.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              {[
+                { id: 'seo', icon: TrendingUp, label: 'SEO Insights' },
+                { id: 'content', icon: PenTool, label: 'Blog Text' },
+                { id: 'image', icon: ImageIcon, label: 'Candy Image' },
+              ].map((s, i) => {
+                const isActive = step === s.id;
+                const isDone = i < ['seo', 'content', 'image'].indexOf(step);
+                return (
+                  <div key={s.id} className={cn(
+                    "p-4 rounded-2xl border transition-all flex flex-col items-center gap-2",
+                    isActive ? "border-[#E8391D] bg-orange-50 shadow-lg shadow-orange-500/10" : "border-black/5 bg-white",
+                    isDone && "bg-orange-50 border-orange-200"
+                  )}>
+                    <s.icon className={cn(isActive ? "text-[#E8391D]" : "text-zinc-300", isDone && "text-[#E8391D]")} size={24} />
+                    <span className={cn("text-xs font-bold uppercase tracking-wider", isActive ? "text-[#E8391D]" : "text-zinc-400")}>
+                      {s.label}
+                    </span>
+                    {isDone && <Check size={14} className="text-[#E8391D]" />}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {step === 'final' && blog && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+            <div className="lg:col-span-8 space-y-8">
+              {isEditing ? (
+                <motion.form 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  onSubmit={handleSaveEdit}
+                  className="bg-white p-8 rounded-3xl border border-black/5 shadow-xl space-y-6"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-bold">Edit Blog Post</h3>
+                    <button type="button" onClick={() => setIsEditing(false)} className="p-2 hover:bg-black/5 rounded-full">
+                      <X size={20} />
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Title</label>
+                    <input 
+                      name="title"
+                      defaultValue={blog.title}
+                      className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-xl font-bold focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Content (Markdown)</label>
+                    <textarea 
+                      name="content"
+                      defaultValue={blog.content}
+                      rows={15}
+                      className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Source Citations (one per line or comma)</label>
+                    <textarea
+                      name="sources"
+                      defaultValue={(blog.sources || []).join('\n')}
+                      rows={4}
+                      placeholder="https://example.com\nhttps://example.org"
+                      className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                    />
+                  </div>
+                  <button 
+                    type="submit"
+                    className="w-full py-4 bg-[#E8391D] text-white rounded-xl font-bold hover:brightness-95 transition-all flex items-center justify-center gap-2"
+                  >
+                    <Save size={18} />
+                    Save Changes
+                  </button>
+                </motion.form>
+              ) : (
+                <div 
+                  ref={blogRef}
+                  data-pdf-target="true"
+                  className="bg-white p-8 md:p-12 rounded-3xl border border-black/5 shadow-xl space-y-8"
+                >
+                  <div className="relative group/img">
+                    {blog.imageUrl && (
+                      <img 
+                        src={blog.imageUrl} 
+                        alt={blog.title}
+                        className={cn(
+                          "w-full aspect-video object-cover rounded-2xl shadow-lg transition-opacity",
+                          regeneratingImage ? "opacity-50" : "opacity-100"
+                        )}
+                        referrerPolicy="no-referrer"
+                      />
+                    )}
+                    {regeneratingImage && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/10 rounded-2xl">
+                        <Loader2 className="animate-spin text-white" size={48} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-4">
+                    <h1 className="text-4xl md:text-5xl font-bold tracking-tight leading-tight">
+                      {blog.title}
+                    </h1>
+                    <div className="flex items-center gap-4 text-zinc-400 text-sm">
+                      <span className="flex items-center gap-1"><span className="font-bold">C</span> Candy</span>
+                      <span>•</span>
+                      <span>{new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
+                    </div>
+                  </div>
+
+                  <div className="prose prose-zinc prose-lg max-w-none" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
+                    <Markdown>{blog.content}</Markdown>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-4 space-y-6">
+              <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg space-y-4">
+                <div className="flex items-center gap-2 text-[#E8391D]">
+                  <Palette size={20} />
+                  <h3 className="font-bold text-lg">Image Style</h3>
+                </div>
+                <div className="space-y-3">
+                  <select 
+                    value={selectedStyle}
+                    onChange={(e) => setSelectedStyle(e.target.value)}
+                    className="w-full px-4 py-2 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                  >
+                    {IMAGE_STYLES.map(style => (
+                      <option key={style.id} value={style.id}>{style.label}</option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-zinc-400 px-1">
+                    {IMAGE_STYLES.find(s => s.id === selectedStyle)?.description}
+                  </p>
+                  <button 
+                    onClick={handleRegenerateImage}
+                    disabled={regeneratingImage}
+                    className="w-full py-3 bg-zinc-100 text-zinc-600 rounded-xl text-sm font-bold hover:bg-zinc-200 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {regeneratingImage ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                    Regenerate Image
+                  </button>
+                  <input
+                    ref={blogImageInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleBlogImageFile(e.target.files?.[0])}
+                    className="hidden"
+                  />
+                  <button 
+                    onClick={() => blogImageInputRef.current?.click()}
+                    className="w-full py-3 bg-zinc-100 text-zinc-600 rounded-xl text-sm font-bold hover:bg-zinc-200 transition-all flex items-center justify-center gap-2"
+                  >
+                    <Upload size={16} />
+                    Upload from Device
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg space-y-6 sticky top-24">
+                <div className="flex items-center gap-2 text-[#E8391D]">
+                  <TrendingUp size={20} />
+                  <h3 className="font-bold text-lg">SEO Insights</h3>
+                </div>
+                
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Trending Keywords</span>
+                    <div className="flex flex-wrap gap-2">
+                      {blog.seo.trendingKeywords.map(kw => (
+                        <span key={kw} className="px-3 py-1 bg-orange-50 text-[#E8391D] rounded-full text-xs font-medium border border-orange-100">
+                          {kw}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Related Topics</span>
+                    <div className="flex flex-wrap gap-2">
+                      {blog.seo.relatedTopics.map(topic => (
+                        <span key={topic} className="px-3 py-1 bg-zinc-50 text-zinc-600 rounded-full text-xs font-medium border border-black/5">
+                          {topic}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-zinc-50 rounded-2xl border border-black/5">
+                    <p className="text-sm text-zinc-500 italic">
+                      "{blog.seo.searchVolumeInsights}"
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-6 border-t border-black/5">
+                  <div className="flex items-center gap-2 text-zinc-400 mb-4">
+                    <FileText size={18} />
+                    <h3 className="font-bold text-sm uppercase tracking-wider">Integration JSON</h3>
+                  </div>
+                  <pre className="bg-zinc-900 text-zinc-400 p-4 rounded-xl text-[10px] overflow-x-auto max-h-40 scrollbar-hide">
+                    {JSON.stringify(blog, null, 2)}
+                  </pre>
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-[#E8391D]">
+                    <Clock size={20} />
+                    <h3 className="font-bold text-lg">Schedule Queue</h3>
+                  </div>
+                  {scheduleSuccess && (
+                    <span className="text-emerald-600 text-xs font-medium">Scheduled</span>
+                  )}
+                </div>
+
+                {sortedScheduledBlogs.length === 0 ? (
+                  <p className="text-sm text-zinc-400">No scheduled uploads yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                      {sortedScheduledBlogs.map((entry) => (
+                        <div key={entry.id} className="p-4 rounded-2xl border border-black/5 bg-zinc-50 space-y-2">
+                          {editingScheduleId === entry.id ? (
+                            <div className="space-y-2">
+                            <div className="text-sm font-semibold text-zinc-800">{entry.title}</div>
+                            <input
+                              type="datetime-local"
+                              value={editingScheduleTime}
+                              onChange={(e) => setEditingScheduleTime(e.target.value)}
+                              className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                            />
+                            <input
+                              type="text"
+                              value={editingScheduleCategory}
+                              onChange={(e) => {
+                                setEditingScheduleCategory(e.target.value);
+                                if (scheduleError) setScheduleError('');
+                              }}
+                              placeholder="AI, Business, Technology"
+                              required
+                              className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                            />
+                            {scheduleError && (
+                              <p className="text-xs text-red-500">{scheduleError}</p>
+                            )}
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Content</label>
+                              <textarea
+                                value={editingScheduleContent}
+                                onChange={(e) => setEditingScheduleContent(e.target.value)}
+                                rows={6}
+                                className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                onClick={handleUpdateSchedule}
+                                disabled={!editingScheduleTime || !editingScheduleCategory.trim()}
+                                className={cn(
+                                  "px-3 py-1.5 rounded-full text-xs font-bold transition-all",
+                                  editingScheduleTime && editingScheduleCategory.trim()
+                                    ? "bg-emerald-600 text-white hover:brightness-95"
+                                    : "bg-zinc-200 text-zinc-500 cursor-not-allowed"
+                                )}
+                              >
+                                Save
+                              </button>
+                              <button
+                                onClick={handleCancelScheduleEdit}
+                                className="px-3 py-1.5 rounded-full text-xs font-bold bg-zinc-200 text-zinc-700 hover:bg-zinc-300 transition-all"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <div className="text-sm font-semibold text-zinc-800">{entry.title}</div>
+                              <div className="text-xs text-zinc-500">{entry.category}</div>
+                              <div className="text-xs text-zinc-500">{formatScheduleLabel(entry.scheduledFor)}</div>
+                              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
+                                <span className="text-zinc-500">Status:</span>
+                                <span
+                                  className={cn(
+                                    "px-2 py-0.5 rounded-full",
+                                    entry.status === 'published'
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : entry.status === 'canceled'
+                                      ? "bg-red-50 text-red-600"
+                                      : "bg-amber-50 text-amber-700"
+                                  )}
+                                >
+                                  {entry.status === 'published' ? 'Uploaded' : entry.status}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 pt-2">
+                              <button
+                                onClick={() => handleStartScheduleEdit(entry)}
+                                className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-amber-600 bg-amber-50 hover:bg-amber-100 transition-colors"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => handleOpenScheduleQueue(entry.id)}
+                                className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-zinc-600 bg-zinc-100 hover:bg-zinc-200 transition-colors"
+                              >
+                                View
+                              </button>
+                              <button
+                                onClick={() => handleDeleteSchedule(entry.id)}
+                                className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-red-500 bg-red-50 hover:bg-red-100 transition-colors"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+          </>
+        )}
+      </main>
+
+      <AnimatePresence>
+        {showScheduleQueueModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={() => setShowScheduleQueueModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-3xl p-8 max-w-lg w-full shadow-2xl max-h-[80vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2 text-[#E8391D]">
+                  <Clock size={20} />
+                  <h3 className="text-xl font-bold">Schedule Queue</h3>
+                </div>
+                <button
+                  onClick={() => setShowScheduleQueueModal(false)}
+                  className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {sortedScheduledBlogs.length === 0 ? (
+                <p className="text-sm text-zinc-400">No scheduled uploads yet.</p>
+              ) : (
+                <div className="space-y-3 overflow-y-auto pr-2 pb-2 flex-1">
+                  {sortedScheduledBlogs.map((entry) => (
+                    <div key={entry.id} className="p-4 rounded-2xl border border-black/5 bg-zinc-50 space-y-2">
+                      {editingScheduleId === entry.id ? (
+                        <div className="space-y-2">
+                          <div className="text-sm font-semibold text-zinc-800">{entry.title}</div>
+                          <input
+                            type="datetime-local"
+                            value={editingScheduleTime}
+                            onChange={(e) => setEditingScheduleTime(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                          />
+                          <input
+                            type="text"
+                            value={editingScheduleCategory}
+                            onChange={(e) => {
+                              setEditingScheduleCategory(e.target.value);
+                              if (scheduleError) setScheduleError('');
+                            }}
+                            placeholder="AI, Business, Technology"
+                            required
+                            className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                          />
+                          {scheduleError && (
+                            <p className="text-xs text-red-500">{scheduleError}</p>
+                          )}
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Content</label>
+                            <textarea
+                              value={editingScheduleContent}
+                              onChange={(e) => setEditingScheduleContent(e.target.value)}
+                              rows={6}
+                              className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              onClick={handleUpdateSchedule}
+                              disabled={!editingScheduleTime || !editingScheduleCategory.trim()}
+                              className={cn(
+                                "px-3 py-1.5 rounded-full text-xs font-bold transition-all",
+                                editingScheduleTime && editingScheduleCategory.trim()
+                                  ? "bg-emerald-600 text-white hover:brightness-95"
+                                  : "bg-zinc-200 text-zinc-500 cursor-not-allowed"
+                              )}
+                            >
+                              Save
+                            </button>
+                            <button
+                              onClick={handleCancelScheduleEdit}
+                              className="px-3 py-1.5 rounded-full text-xs font-bold bg-zinc-200 text-zinc-700 hover:bg-zinc-300 transition-all"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <div className="text-sm font-semibold text-zinc-800">{entry.title}</div>
+                          <div className="text-xs text-zinc-500">{entry.category}</div>
+                          <div className="text-xs text-zinc-500">{formatScheduleLabel(entry.scheduledFor)}</div>
+                          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
+                            <span className="text-zinc-500">Status:</span>
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-full",
+                                entry.status === 'published'
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : entry.status === 'canceled'
+                                  ? "bg-red-50 text-red-600"
+                                  : "bg-amber-50 text-amber-700"
+                              )}
+                            >
+                              {entry.status === 'published' ? 'Uploaded' : entry.status}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 pt-2">
+                            <button
+                              onClick={() => handleStartScheduleEdit(entry)}
+                              className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-amber-600 bg-amber-50 hover:bg-amber-100 transition-colors"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleOpenScheduleQueue(entry.id)}
+                              className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-zinc-600 bg-zinc-100 hover:bg-zinc-200 transition-colors"
+                            >
+                              View
+                            </button>
+                            <button
+                              onClick={() => handleDeleteSchedule(entry.id)}
+                              className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-red-500 bg-red-50 hover:bg-red-100 transition-colors"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+
+        {showUploadOptionsModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={() => setShowUploadOptionsModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-xl font-bold">Upload Options</h3>
+                <button
+                  onClick={() => setShowUploadOptionsModal(false)}
+                  className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                <button
+                  onClick={handleUploadNow}
+                  className="w-full py-4 rounded-2xl font-bold bg-[#E8391D] text-white hover:brightness-95 transition-all"
+                >
+                  Upload Now
+                </button>
+                <button
+                  onClick={() => {
+                    setShowUploadOptionsModal(false);
+                    if (scheduleAction === 'update' && viewingScheduleId !== null) {
+                      const entry = scheduledBlogs.find((b) => b.id === viewingScheduleId);
+                      if (entry) {
+                        setScheduleTime(toLocalInputValue(entry.scheduledFor));
+                      }
+                    } else if (scheduleSource === 'manual') {
+                      setScheduleCategory(manualCategory);
+                    } else {
+                      setScheduleCategory(category);
+                    }
+                    setShowScheduleModal(true);
+                  }}
+                  className="w-full py-4 rounded-2xl font-bold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 transition-all"
+                >
+                  {scheduleAction === 'update' ? 'Update Time' : 'Set a Time'}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {showScheduleModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={() => setShowScheduleModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-xl font-bold">Schedule Upload</h3>
+                <button
+                  onClick={() => setShowScheduleModal(false)}
+                  className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                <div className="text-sm text-zinc-500">
+                  Blog:{' '}
+                  <span className="font-semibold text-zinc-800">
+                    {scheduleSource === 'manual' ? manualTopic || 'Untitled post' : blog?.title || 'Untitled post'}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-zinc-600">Scheduled time</label>
+                  <input
+                    type="datetime-local"
+                    value={scheduleTime}
+                    onChange={(e) => {
+                      setScheduleTime(e.target.value);
+                      if (scheduleError) setScheduleError('');
+                    }}
+                    required
+                    className="w-full px-4 py-3 border border-black/10 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
+                  />
+                </div>
+                {scheduleAction !== 'update' && (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-zinc-600">
+                      Enter categories (comma-separated, max 3)
+                    </label>
+                    <input
+                      type="text"
+                      value={scheduleCategory}
+                      onChange={(e) => {
+                        setScheduleCategory(e.target.value);
+                        if (scheduleError) setScheduleError('');
+                      }}
+                      placeholder="AI, Business, Technology"
+                      required
+                      className={`w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent ${
+                        scheduleError ? 'border-red-500 focus:ring-red-500/20' : 'border-black/10 focus:ring-[#E8391D]'
+                      }`}
+                    />
+                    {scheduleError ? (
+                      <p className="text-xs text-red-500">{scheduleError}</p>
+                    ) : (
+                      <p className="text-xs text-zinc-400">Allowed: {ALLOWED_CATEGORIES.join(', ')}</p>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  onClick={handleScheduleCreate}
+                  disabled={scheduleAction === 'update' ? !scheduleTime : !scheduleTime || !scheduleCategory.trim()}
+                  className={cn(
+                    "w-full py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2",
+                    scheduleAction === 'update'
+                      ? scheduleTime
+                        ? "bg-[#E8391D] text-white hover:brightness-95"
+                        : "bg-zinc-200 text-zinc-500 cursor-not-allowed"
+                      : scheduleTime && scheduleCategory.trim()
+                      ? "bg-[#E8391D] text-white hover:brightness-95"
+                      : "bg-zinc-200 text-zinc-500 cursor-not-allowed"
+                  )}
+                >
+                  {scheduleAction === 'update' ? 'Update Time' : 'Schedule Blog'}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {showCategoryModal && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={() => setShowCategoryModal(false)}
+          >
+            <motion.div 
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-xl font-bold">Add Category</h3>
+                <button 
+                  onClick={() => setShowCategoryModal(false)}
+                  className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              
+              <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-zinc-600">
+                      Enter categories (comma-separated, max 3)
+                    </label>
+                    <input 
+                      type="text"
+                      value={category}
+                      onChange={(e) => { 
+                        setCategory(e.target.value); 
+                        if (categoryError) setCategoryError(''); 
+                      }}
+                      placeholder="AI, Business, Technology"
+                      required
+                      className={`w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent ${
+                        categoryError ? 'border-red-500 focus:ring-red-500/20' : 'border-black/10 focus:ring-[#E8391D]'
+                      }`}
+                      onKeyDown={(e) => e.key === 'Enter' && category.trim() && handleUpload()}
+                      autoFocus
+                    />
+                    
+                    {/* Animated Error Message */}
+                    {categoryError ? (
+                      <p className="text-xs text-red-500 animate-in fade-in slide-in-from-top-1">
+                        {categoryError}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-zinc-400">
+                        Allowed: {ALLOWED_CATEGORIES.join(', ')}
+                      </p>
+                    )}
+                  </div>
+
+                  <button 
+                    onClick={handleUpload}
+                    disabled={!category.trim() || uploading}
+                    className={cn(
+                      "w-full py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2",
+                      category.trim() && !categoryError
+                        ? "bg-[#E8391D] text-white hover:brightness-95 shadow-lg shadow-orange-500/20" 
+                        : "bg-zinc-100 text-zinc-400 cursor-not-allowed"
+                    )}
+                  >
+                    {uploading ? (
+                      <><Loader2 size={18} className="animate-spin" /> Uploading...</>
+                    ) : (
+                      <><Upload size={18} /> Upload Blog</>
+                    )}
+                  </button>
+                </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <footer className="border-t border-black/5 py-12 bg-white">
+        <div className="max-w-5xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-2 opacity-50">
+            <PenTool size={18} />
+            <span className="font-bold">Candy</span>
+          </div>
+          <p className="text-zinc-400 text-sm">
+            Powered by Candy. Built for the future of content.
+          </p>
+          <div className="flex gap-6 text-zinc-400 text-sm font-medium">
+            <a href="#" className="hover:text-black transition-colors">Privacy</a>
+            <a href="#" className="hover:text-black transition-colors">Terms</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

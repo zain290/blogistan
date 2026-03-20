@@ -1,0 +1,377 @@
+/* src/blog_website/App.css */
+
+.blog-layout {
+  min-height: 100vh;
+  font-family: 'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  transition: background 0.4s, color 0.4s;
+}
+
+.header-container {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  padding: 20px 12px 10px;
+}
+
+.mobile-menu {
+  position: fixed;
+  top: 98px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(720px, calc(100dvw - 24px));
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  border-radius: 24px;
+  padding: 16px;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+  z-index: 99;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.mobile-menu button {
+  padding: 16px;
+  text-align: left;
+  background: none;
+  border: none;
+  font-size: 18px;
+  font-weight: 600;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.mobile-menu hr {
+  border: none;
+  height: 1px;
+  margin: 8px 0;
+}
+
+.mobile-menu .theme-toggle-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 16px;
+}
+
+.mobile-menu .theme-toggle-container span {
+  font-size: 14px;
+}
+
+.main-header {
+  backdrop-filter: blur(25px) saturate(180%);
+  -webkit-backdrop-filter: blur(25px) saturate(180%);
+  border-radius: 25px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.04);
+  height: 70px;
+  width: min(1200px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 28px;
+}
+
+.logo-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo svg {
+  width: 18px;
+  height: 18px;
+}
+
+.logo-text {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.desktop-nav button {
+  border: none;
+  border-radius: 100px;
+  padding: 10px 22px;
+  font-size: 15px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.right-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.burger-menu-button {
+  border: none;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.burger-menu-button span {
+  width: 20px;
+  height: 2px;
+  display: block;
+}
+
+.main-content {
+  width: min(1200px, calc(100% - 24px));
+  margin: 0 auto;
+}
+
+.minimal-footer {
+  padding: 80px 0 40px;
+  margin-top: 100px;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 60px;
+  margin-bottom: 80px;
+}
+
+.footer-brand .logo-container {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 25px;
+}
+
+.footer-brand .logo {
+  width: 32px;
+  height: 32px;
+  box-shadow: 0 4px 10px rgba(232, 57, 29, 0.2);
+}
+
+.footer-brand .logo svg {
+  width: 16px;
+  height: 16px;
+}
+
+.footer-brand p {
+  font-size: 15px;
+  line-height: 1.7;
+  max-width: 340px;
+  margin-bottom: 30px;
+}
+
+.social-icons {
+  display: flex;
+  gap: 20px;
+}
+
+.social-icons a {
+  font-size: 18px;
+  transition: color 0.2s;
+}
+
+.social-icons a div {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+.footer-categories h4, .footer-contact h4 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 35px;
+}
+
+.footer-categories .category-links {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.footer-categories .category-links a {
+  text-decoration: none;
+  font-size: 19px;
+  font-weight: 700;
+  transition: all 0.2s;
+}
+
+.footer-contact p {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.6;
+  margin-bottom: 25px;
+}
+
+.footer-contact .contact-links {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.footer-contact .contact-links a {
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.copyright-bar {
+  padding-top: 35px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.copyright-bar span {
+  font-size: 14px;
+}
+
+.scroll-to-top-button {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s;
+}
+
+.scroll-to-top-button svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.5;
+}
+
+.theme-toggle {
+  width: 48px;
+  height: 32px;
+  border-radius: 32px;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  cursor: pointer;
+  transition: background 0.3s, box-shadow 0.3s;
+}
+
+.theme-toggle-orb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+/* Tablet Styles */
+@media (max-width: 1100px) {
+  .desktop-nav {
+    gap: 2px;
+  }
+  .desktop-nav button {
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+  }
+}
+
+/* Mobile Styles */
+@media (max-width: 900px) {
+  .desktop-nav {
+    display: none;
+  }
+  .right-section .theme-toggle {
+    display: none;
+  }
+  .main-header {
+    padding: 0 14px 0 16px;
+  }
+}
+
+/* Small Screen Styles */
+@media (max-width: 768px) {
+  .header-container {
+    padding: 12px 12px 8px;
+  }
+  .mobile-menu {
+    top: 82px;
+    border-radius: 18px;
+    padding: 12px;
+  }
+  .mobile-menu button {
+    padding: 12px 14px;
+    font-size: 16px;
+  }
+  .main-header {
+    height: 62px;
+  }
+  .logo-section {
+    gap: 8px;
+  }
+  .logo {
+    width: 32px;
+    height: 32px;
+  }
+  .logo-text {
+    font-size: 15px;
+  }
+  .right-section {
+    gap: 8px;
+  }
+  .burger-menu-button {
+    width: 36px;
+    height: 36px;
+  }
+  .minimal-footer {
+    padding: 48px 0 28px;
+    margin-top: 64px;
+  }
+  .footer-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    margin-bottom: 40px;
+  }
+  .footer-brand p {
+    font-size: 14px;
+  }
+  .social-icons {
+    gap: 14px;
+  }
+  .footer-categories .category-links a {
+    font-size: 17px;
+  }
+  .copyright-bar {
+    padding-top: 24px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .scroll-to-top-button {
+    width: 44px;
+    height: 44px;
+  }
+}

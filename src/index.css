@@ -1,0 +1,93 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@1,600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Cormorant Garamond", serif;
+  
+  /* Override Tailwind 4 oklch colors with standard hex for html2canvas compatibility */
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  
+  --color-zinc-50: #f9fafb;
+  --color-zinc-100: #f3f4f6;
+  --color-zinc-200: #e5e7eb;
+  --color-zinc-300: #d1d5db;
+  --color-zinc-400: #9ca3af;
+  --color-zinc-500: #6b7280;
+  --color-zinc-600: #4b5563;
+  --color-zinc-800: #1f2937;
+  --color-zinc-900: #111827;
+}
+
+/* PDF Safe overrides to prevent html2canvas oklab errors */
+.pdf-safe {
+  background-color: #ffffff !important;
+  color: #1a1a1a !important;
+}
+
+.pdf-safe * {
+  border-color: #e5e7eb !important;
+  outline-color: #e5e7eb !important;
+  box-shadow: none !important; /* Shadows often use oklch in Tailwind 4 */
+  background-image: none !important; /* Gradients can use oklch */
+}
+
+.pdf-safe h1, 
+.pdf-safe h2, 
+.pdf-safe h3,
+.pdf-safe .prose h1, 
+.pdf-safe .prose h2, 
+.pdf-safe .prose h3 {
+  color: #111827 !important;
+}
+
+.pdf-safe p, 
+.pdf-safe li,
+.pdf-safe .prose p, 
+.pdf-safe .prose li {
+  color: #4b5563 !important;
+}
+
+.pdf-safe .text-emerald-600 {
+  color: #059669 !important;
+}
+
+.pdf-safe .bg-emerald-50 {
+  background-color: #ecfdf5 !important;
+}
+
+@layer base {
+  .prose h2 {
+    @apply text-3xl font-bold tracking-tight mt-12 mb-6;
+  }
+  .prose h3 {
+    @apply text-2xl font-bold tracking-tight mt-8 mb-4;
+  }
+  .prose p {
+    @apply mb-6 leading-relaxed text-zinc-600;
+  }
+  .prose ul {
+    @apply list-disc list-inside mb-6 space-y-2 text-zinc-600;
+  }
+  .prose ol {
+    @apply list-decimal list-inside mb-6 space-y-2 text-zinc-600;
+  }
+}
+
+.serif {
+  font-family: var(--font-serif);
+}
+
+/* Hide scrollbar for clean JSON preview */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

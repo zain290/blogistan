@@ -1,0 +1,675 @@
+﻿import React, { useState, useEffect } from 'react';
+import Markdown from 'react-markdown';
+import { motion, AnimatePresence } from 'framer-motion';
+import { FileWarning } from 'lucide-react';
+import { useContext } from 'react';
+import { FaLinkedinIn } from 'react-icons/fa';
+import { IoHeartOutline, IoHeart, IoShareOutline } from 'react-icons/io5';
+import { ThemeContext } from '../App';
+import AdPlaceholder from '../components/AdPlaceholder';
+import LottieLoader from '../components/LottieLoader';
+
+export type BlogRow = {
+  id: number;
+  topic: string;
+  content: string;
+  seo_data: string;
+  category?: string;
+  image_url?: string | null;
+  sources_json?: string | null;
+  created_at: string;
+  likes?: number;
+};
+
+export interface PostPageProps {
+  postId: number;
+  onPostClick?: (id: number) => void;
+}
+export default function PostPage({ postId, onPostClick }: PostPageProps) {
+  const { theme } = useContext(ThemeContext);
+  const [post, setPost] = useState<BlogRow | null>(null);
+  const [allBlogs, setAllBlogs] = useState<BlogRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeFeaturedIndex, setActiveFeaturedIndex] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
+  const [liked, setLiked] = useState(false);
+  const [likeBurstKey, setLikeBurstKey] = useState(0);
+  const [likeCount, setLikeCount] = useState(0);
+  const [showFullContent, setShowFullContent] = useState(false);
+
+  // Responsive breakpoints
+  const isMobile = viewportWidth < 768;
+  const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
+  // Inside your PostPage component
+
+  useEffect(() => {
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const fallbackImage = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop";
+  const getImageSrc = (url?: string | null) => {
+    if (!url || typeof url !== 'string') return fallbackImage;
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'undefined') return fallbackImage;
+    try {
+      new URL(trimmed, window.location.origin);
+    } catch {
+      return fallbackImage;
+    }
+    return trimmed;
+  };
+  const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+    e.currentTarget.onerror = null;
+    e.currentTarget.src = fallbackImage;
+  };
+
+  const applyHardBreaksOutsideCode = (value: string) => {
+    const parts = value.split(/```/);
+    const withBreaks = parts.map((part, index) => {
+      if (index % 2 === 1) return part;
+      return part.replace(/([^\n])\n(?!\n)/g, '$1  \n');
+    });
+    return withBreaks.join('```');
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    setLoading(true);
+
+    const fetchPostData = async () => {
+      try {
+        const res = await fetch('/api/blogs');
+        if (!res.ok) throw new Error(`Failed to load blogs: ${res.status}`);
+
+        const data = await res.json();
+        const blogs = Array.isArray(data) ? data : [];
+        const matchedPost = blogs.find((b) => Number(b.id) === Number(postId)) || null;
+
+        if (mounted) {
+          setAllBlogs(blogs);
+          setPost(matchedPost);
+          setLikeCount(matchedPost?.likes ?? 0);
+        }
+      } catch (e) {
+        console.error('Fetch error:', e);
+        if (mounted) {
+          setAllBlogs([]);
+          setPost(null);
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    fetchPostData();
+    return () => { mounted = false; };
+  }, [postId]);
+
+  useEffect(() => {
+    const featuredCount = allBlogs.slice(0, 3).length;
+    if (featuredCount === 0) return;
+    const timer = setInterval(() => {
+      setActiveFeaturedIndex((prev) => (prev + 1) % featuredCount);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [allBlogs]);
+  if (loading) {
+    return <LottieLoader kind="default" size={500} />;
+  }
+
+  const getSources = (row: BlogRow | null) => {
+    if (!row?.sources_json) return [];
+    try {
+      const parsed = JSON.parse(row.sources_json);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const normalizeSourceUrls = (sources: string[]) => {
+    const cleaned = sources
+      .map((s) => String(s || '').trim())
+      .filter((s) => s && /^https?:\/\//i.test(s));
+    return Array.from(new Set(cleaned));
+  };
+
+  const stripSourceSection = (content?: string) => {
+    if (!content) return '';
+    const match = content.match(/(^|\n)#{1,6}\s*Source[s]?\b[\s\S]*$/i);
+    if (!match) return content;
+    return content.slice(0, match.index).trim();
+  };
+
+  const extractUrlsFromText = (text?: string) => {
+    if (!text) return [];
+    const matches = text.match(/https?:\/\/[^\s)\]]+/g) || [];
+    return normalizeSourceUrls(matches);
+  };
+
+  const getPreviewContent = (content?: string) => {
+    if (!content) return '';
+    const parts = content.split(/\n\s*\n+/);
+    if (parts.length <= 2) return content;
+    return parts.slice(0, 2).join('\n\n');
+  };
+
+  const featured = allBlogs.slice(0, 3);
+  const selectedPostCategories = post?.category
+    ? post.category.split(',').map((cat) => cat.trim().toUpperCase()).filter(Boolean)
+    : [];
+
+  const relatedArticles = allBlogs
+    .filter((article) => article.id !== postId)
+    .filter((article) => {
+      const articleCategories = article.category
+        ? article.category.split(',').map((cat) => cat.trim().toUpperCase()).filter(Boolean)
+        : [];
+      return articleCategories.some((cat) => selectedPostCategories.includes(cat));
+    })
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 3);
+
+  const postSources = normalizeSourceUrls([
+    ...getSources(post),
+    ...extractUrlsFromText(post?.content),
+  ]);
+  const showSourcesBlock = postSources.length > 0;
+  const cleanedContent = stripSourceSection(post?.content || '');
+  const previewContent = getPreviewContent(cleanedContent);
+
+  // Helper to get first 12 words for description
+  const getExcerpt = (content: string, wordCount: number = 12) => {
+    if (!content) return '';
+    const words = content.split(/\s+/);
+    if (words.length <= wordCount) return words.join(' ');
+    return words.slice(0, wordCount).join(' ') + '...';
+  };
+
+  return (
+    <>
+    <div style={{ maxWidth: '100%', margin: '0 auto', padding: isMobile ? '20px 16px 40px' : '40px 24px 80px' }}>
+      <div style={{ 
+        display: 'grid', 
+        gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : '2.4fr 360px', 
+        gap: isMobile ? 32 : 64, 
+        alignItems: 'start' 
+      }}>
+        
+        {/* LEFT COLUMN - appears first on mobile */}
+        <section>
+          {post ? (
+            <article>
+              {/* POST HEADER */}
+              <div style={{ marginBottom: isMobile ? 24 : 40 }}>
+                <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', marginBottom: isMobile ? 16 : 28, aspectRatio: '16/9' }}>
+                  <img
+                    src={getImageSrc(post.image_url)}
+                    alt={post.topic}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    onError={handleImageError}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: isMobile ? 10 : 16,
+                      left: isMobile ? 10 : 16,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 6,
+                      zIndex: 10,
+                    }}
+                  >
+                    {post.category ? post.category.split(',').map((cat, index) => {
+                      const displayLabel = cat.trim().toUpperCase();
+                      return (
+                        <span
+                          key={`${post.id}-${index}`}
+                          style={{
+                            background: theme.blackAlpha,
+                            backdropFilter: 'blur(4px)',
+                            padding: isMobile ? '3px 8px' : '5px 12px',
+                            borderRadius: 100,
+                            fontSize: isMobile ? 8 : 10,
+                            fontWeight: 500,
+                            color: theme.white,
+                            letterSpacing: '0.05em',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                          }}
+                        >
+                          {displayLabel}
+                        </span>
+                      );
+                    }) : (
+                      <span
+                        style={{
+                          background: theme.blackAlpha,
+                          backdropFilter: 'blur(4px)',
+                          padding: isMobile ? '3px 8px' : '5px 12px',
+                          borderRadius: 100,
+                          fontSize: isMobile ? 8 : 10,
+                          fontWeight: 500,
+                          color: theme.white,
+                          letterSpacing: '0.05em',
+                        }}
+                      >
+                        GENERAL
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: isMobile ? 12 : 20, flexWrap: 'wrap', width: '100%', marginBottom: isMobile ? 10 : 16 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span style={{
+                      fontSize: isMobile ? 10 : 11, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase',
+                      color: theme.primary, background: theme.whitePill, padding: isMobile ? '3px 8px' : '4px 10px',
+                      borderRadius: 20, display: 'inline-flex', alignItems: 'center',
+                    }}>
+                      Powered by Candy
+                    </span>
+                    <span style={{ color: theme.muted, fontSize: isMobile ? 12 : 13 }}>�</span>
+                    <p style={{
+                      fontSize: isMobile ? 12 : 13,
+                      color: theme.muted,
+                      margin: 0,
+                    }}>
+                      {new Date(post.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 'auto' }}>
+                    <motion.button
+                      aria-label="Like post"
+                      onClick={async () => {
+                        if (!liked) {
+                          try {
+                            const res = await fetch(`/api/blogs/${post.id}/like`, { method: 'POST' });
+                            if (res.ok) {
+                              const data = await res.json();
+                              setLikeCount(typeof data.likes === 'number' ? data.likes : likeCount + 1);
+                            } else {
+                              setLikeCount((prev) => prev + 1);
+                            }
+                          } catch (e) {
+                            setLikeCount((prev) => prev + 1);
+                          }
+                          setLikeBurstKey((k) => k + 1);
+                          setLiked(true);
+                          return;
+                        }
+
+                        try {
+                          const res = await fetch(`/api/blogs/${post.id}/unlike`, { method: 'POST' });
+                          if (res.ok) {
+                            const data = await res.json();
+                            setLikeCount(typeof data.likes === 'number' ? data.likes : Math.max(likeCount - 1, 0));
+                          } else {
+                            setLikeCount((prev) => Math.max(prev - 1, 0));
+                          }
+                        } catch (e) {
+                          setLikeCount((prev) => Math.max(prev - 1, 0));
+                        }
+                        setLiked(false);
+                      }}
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      style={{
+                        position: 'relative',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: isMobile ? 32 : 40,
+                        height: isMobile ? 32 : 40,
+                        borderRadius: '50%',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: liked ? theme.like : theme.whiteAlt,
+                        color: liked ? theme.white : theme.text,
+                        boxShadow: liked ? theme.shadowBrand : theme.shadowNavActive,
+                        transition: 'background-color 0.3s ease, color 0.3s ease',
+                      }}
+                    >
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={liked ? 'liked' : 'unliked'}
+                          initial={{ scale: 0.5, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          exit={{ scale: 0.5, opacity: 0 }}
+                          transition={{ type: 'spring', stiffness: 260, damping: 22, mass: 0.7 }}
+                        >
+                          {liked ? <IoHeart size={22} /> : <IoHeartOutline size={22} />}
+                        </motion.div>
+                      </AnimatePresence>
+
+                      {liked && (
+                        <motion.div
+                          key={likeBurstKey}
+                          initial={{ opacity: 1 }}
+                          animate={{ opacity: 0 }}
+                          transition={{ duration: 0.6, delay: 0.15, ease: 'easeOut' }}
+                          style={{ position: 'absolute', pointerEvents: 'none' }}
+                        >
+                          {[...Array(6)].map((_, i) => (
+                            <motion.span
+                              key={i}
+                              initial={{ x: 0, y: 0, scale: 1 }}
+                              animate={{
+                                x: Math.cos(i * 60 * Math.PI / 180) * 30,
+                                y: Math.sin(i * 60 * Math.PI / 180) * 30,
+                                scale: 0,
+                              }}
+                              transition={{ duration: 0.55, delay: i * 0.02, ease: 'easeOut' }}
+                              style={{
+                                position: 'absolute',
+                                width: 4,
+                                height: 4,
+                                borderRadius: '50%',
+                                backgroundColor: '#FF2D55',
+                              }}
+                            />
+                          ))}
+                        </motion.div>
+                      )}
+                    </motion.button>
+                    <span style={{ fontSize: isMobile ? 12 : 13, color: theme.muted, fontWeight: 600 }}>
+                      {likeCount} likes
+                    </span>
+                    <motion.button
+                      aria-label="Share post"
+                      onClick={() => {
+                        if (navigator.share) {
+                          navigator.share({
+                            title: post.topic,
+                            url: window.location.href
+                          });
+                        } else {
+                          navigator.clipboard.writeText(window.location.href).then(() => {
+                            alert('Link copied to clipboard!');
+                          });
+                        }
+                      }}
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: isMobile ? 32 : 40,
+                        height: isMobile ? 32 : 40,
+                        borderRadius: '50%',
+                        background: theme.whiteAlt,
+                        cursor: 'pointer',
+                        color: theme.text,
+                        border: 'none',
+                        boxShadow: theme.shadowNavActive,
+                        transition: 'background-color 0.3s ease, color 0.3s ease',
+                      }}
+                    >
+                      <IoShareOutline size={20} />
+                    </motion.button>
+                  </div>
+                </div>
+                <h1 style={{ fontSize: isMobile ? 'clamp(24px, 5vw, 32px)' : 'clamp(32px, 4vw, 48px)', fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 16 : 24, color: theme.text }}>
+                  {post.topic}
+                </h1>
+                {/* Content section with WhatsApp-like "read more" behavior (no auto-scroll) */}
+                <div style={{ marginBottom: 12, maxWidth: '100%', overflowWrap: 'break-word', wordBreak: 'break-word' }}>
+                  <Markdown
+                    components={{
+                      h2: ({ ...props }) => <h2 style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700, marginTop: 48, marginBottom: 20, color: theme.text, letterSpacing: '-0.03em', maxWidth: '100%' }} {...props} />,
+                      p: ({ ...props }) => <p style={{ fontSize: isMobile ? 14 : 16, lineHeight: 1.75, marginBottom: 22, color: theme.muted, fontFamily: "'Inter', sans-serif", wordBreak: 'break-word', overflowWrap: 'break-word', hyphens: 'auto' }} {...props} />,
+                      a: ({ ...props }) => <a style={{ color: '#0066cc', textDecoration: 'underline', fontWeight: 500, wordBreak: 'break-all' }} target="_blank" rel="noopener noreferrer" {...props} />,
+                      li: ({ ...props }) => <li style={{ marginBottom: 12, fontSize: 17, color: theme.muted, lineHeight: 1.6, wordBreak: 'break-word' }} {...props} />
+                    }}
+                  >
+                    {applyHardBreaksOutsideCode(showFullContent ? cleanedContent : previewContent)}
+                  </Markdown>
+                </div>
+
+                {showSourcesBlock && (
+                  <div style={{ marginTop: isMobile ? 18 : 26, padding: isMobile ? '16px' : '20px', background: theme.whiteAlt, borderRadius: 16, border: `1px solid ${theme.grayBorder}` }}>
+                    <h3 style={{ margin: 0, marginBottom: 10, fontSize: isMobile ? 16 : 18, fontWeight: 700, color: theme.text }}>
+                      Sources
+                    </h3>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {postSources.map((url) => (
+                        <li key={url} style={{ marginBottom: 8, fontSize: isMobile ? 13 : 14, color: theme.muted, lineHeight: 1.6 }}>
+                          <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: '#0066cc', textDecoration: 'underline', wordBreak: 'break-all' }}>
+                            {url}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {cleanedContent && cleanedContent !== previewContent && (
+                  <div style={{ marginTop: 4 }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowFullContent((prev) => !prev)}
+                      aria-expanded={showFullContent}
+                      style={{
+                        background: 'transparent',
+                        color: theme.primary,
+                        border: 'none',
+                        padding: 0,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {showFullContent ? 'Show less' : 'Read more'}
+                    </button>
+                  </div>
+                )}
+
+                <div style={{ marginTop: isMobile ? 20 : 28 }}>
+                  <AdPlaceholder height={isMobile ? 110 : 130} label="In-Article Ad" />
+                </div>
+              </div>
+            </article>
+          ) : (
+            <motion.div 
+              initial={{ opacity: 0 }} 
+              animate={{ opacity: 1 }}
+              style={{ textAlign: 'center', padding: isMobile ? '60px 20px' : '100px 40px', background: theme.whiteSoft, borderRadius: isMobile ? 24 : 40, border: `1px solid ${theme.grayBorder}` }}
+            >
+              <FileWarning size={isMobile ? 48 : 64} style={{ color: theme.grayBorderDarker, marginBottom: isMobile ? 16 : 24 }} />
+              <h2 style={{ fontSize: isMobile ? 24 : 32, fontWeight: 600, marginBottom: isMobile ? 12 : 16 }}>Post Not Found</h2>
+              <p style={{ color: theme.muted, fontSize: isMobile ? 14 : 18, maxWidth: 400, margin: `0 auto ${isMobile ? 20 : 32}px` }}>
+                We couldn't find the article you're looking for. It might have been moved or deleted.
+              </p>
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => window.history.back()}
+                style={{ background: theme.primary, color: theme.white, border: 'none', padding: isMobile ? '10px 24px' : '12px 32px', borderRadius: 100, fontWeight: 500, cursor: 'pointer' }}
+              >
+                Go Back
+              </motion.button>
+            </motion.div>
+          )}
+
+        </section>
+
+        {/* RIGHT COLUMN: SIDEBAR - appears second on mobile */}
+        <aside style={{ position: isMobile ? 'static' : 'sticky', top: isMobile ? 0 : 100 }}>
+          {/* About Section */}
+          <div style={{ background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, padding: isMobile ? 20 : 32, marginBottom: isMobile ? 24 : 40 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>About</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 16, marginBottom: isMobile ? 14 : 20 }}>
+              <img src="/images/zain.png" alt="Zain" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
+              <div>
+                <h4 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 500, marginBottom: 2 }}>Zain</h4>
+                <p style={{ fontSize: 12, fontWeight: 500, color: theme.muted, textTransform: 'uppercase' }}>Digital Artist</p>
+              </div>
+            </div>
+            <p style={{ fontSize: isMobile ? 14 : 15, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 16 : 24 }}>
+              I'm a   blogger exploring the intersection of technology, creativity, and culture.
+            </p>
+            <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text }}>
+              <FaLinkedinIn style={{ fontSize: '18px', cursor: 'pointer' }} />
+            </div>
+          </div>
+
+          {/* Featured Posts Carousel */}
+          <div style={{ marginBottom: isMobile ? 24 : 40 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>Latest Posts</span>
+            <div style={{ position: 'relative', width: '100%', aspectRatio: '4/3', borderRadius: isMobile ? 16 : 24, overflow: 'hidden' }}>
+              <AnimatePresence mode='wait'>
+                {featured.length > 0 && (
+                  <motion.div
+                    key={featured[activeFeaturedIndex].id}
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    transition={{ duration: 0.8 }}
+                    onClick={() => onPostClick && onPostClick(featured[activeFeaturedIndex].id)}
+                    style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
+                  >
+                    <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(to top, ${theme.blackAlphaStrong}, transparent)`, zIndex: 1 }} />
+                    <img 
+                      src={getImageSrc(featured[activeFeaturedIndex].image_url)} 
+                      alt="Featured" 
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                      onError={handleImageError}
+                    />
+                    <div style={{ position: 'absolute', bottom: isMobile ? 16 : 30, left: isMobile ? 14 : 24, right: isMobile ? 14 : 24, zIndex: 2, color: theme.white }}>
+                      <h4 style={{ fontSize: isMobile ? 14 : 20, fontWeight: 600, lineHeight: 1.2 }}>{featured[activeFeaturedIndex].topic}</h4>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          <div style={{ marginBottom: isMobile ? 24 : 40 }}>
+            <AdPlaceholder height={isMobile ? 220 : 280} label="Sidebar Ad" />
+          </div>
+
+          {/* Related Articles Section */}
+          <div style={{ marginTop: isMobile ? 24 : 40, background: theme.whiteAlt, padding: isMobile ? '16px' : '24px', borderRadius: isMobile ? 16 : 24 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>Related Articles</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 14 : 20 }}>
+              {relatedArticles.map((article) => (
+                <motion.div
+                  key={article.id}
+                  whileHover={{ y: -2 }}
+                  style={{ display: 'flex', gap: isMobile ? 12 : 16, cursor: 'pointer' }}
+                  onClick={() => onPostClick && onPostClick(article.id)}
+                >
+                  <div style={{ width: isMobile ? 56 : 70, height: isMobile ? 56 : 70, borderRadius: isMobile ? 8 : 12, overflow: 'hidden', flexShrink: 0 }}>
+                    <img src={getImageSrc(article.image_url)} alt={article.topic} onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <h5
+                      style={{ fontSize: isMobile ? 13 : 15, fontWeight: 600, lineHeight: 1.3, marginBottom: isMobile ? 4 : 6, color: theme.text, transition: 'color 0.3s ease' }}
+                      onMouseEnter={(e) => (e.currentTarget.style.color = theme.primary)}
+                      onMouseLeave={(e) => (e.currentTarget.style.color = theme.text)}
+                    >
+                      {article.topic}
+                    </h5>
+                    <p style={{ fontSize: isMobile ? 10 : 12, color: theme.muted }}>Sep 7, 2025</p>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+
+        </aside>
+      </div>
+      
+      {/* READ NEXT SECTION */}
+      <section style={{ marginTop: isMobile ? 40 : 80, borderTop: `1px solid ${theme.grayBorder}`, paddingTop: isMobile ? 32 : 60 }}>
+        <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 600, marginBottom: isMobile ? 24 : 40, color: theme.text }}>Read Next</h2>
+        {(!allBlogs || allBlogs.length === 0) ? (
+          <div style={{ fontSize: 18, color: theme.muted }}>No more stories to show.</div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : 'repeat(3, 1fr)', gap: isMobile ? 20 : 32 }}>
+            {allBlogs.filter(b => b.id !== postId).slice(0, 3).map((blog) => (
+              <motion.div
+                key={blog.id}
+                whileHover={{ y: -5 }}
+                onClick={() => onPostClick && onPostClick(blog.id)}
+                style={{ cursor: 'pointer' }}
+              >
+                <div style={{ position: 'relative', aspectRatio: '16/10', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', marginBottom: isMobile ? 12 : 24 }}>
+                  <img 
+                    src={getImageSrc(blog.image_url)} 
+                    alt={blog.topic} 
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                    onError={handleImageError}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: isMobile ? 10 : 16,
+                      left: isMobile ? 10 : 16,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 6,
+                      zIndex: 10,
+                    }}
+                  >
+                    {blog.category ? blog.category.split(',').map((cat, index) => {
+                      const displayLabel = cat.trim().toUpperCase();
+                      return (
+                        <span
+                          key={`${blog.id}-${index}`}
+                          style={{
+                            background: theme.blackAlpha,
+                            backdropFilter: 'blur(4px)',
+                            padding: isMobile ? '3px 8px' : '5px 12px',
+                            borderRadius: 100,
+                            fontSize: isMobile ? 8 : 10,
+                            fontWeight: 500,
+                            color: theme.white,
+                            letterSpacing: '0.05em',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                          }}
+                        >
+                          {displayLabel}
+                        </span>
+                      );
+                    }) : (
+                      <span
+                        style={{
+                          background: theme.blackAlpha,
+                          backdropFilter: 'blur(4px)',
+                          padding: isMobile ? '3px 8px' : '5px 12px',
+                          borderRadius: 100,
+                          fontSize: isMobile ? 8 : 10,
+                          fontWeight: 500,
+                          color: theme.white,
+                          letterSpacing: '0.05em',
+                        }}
+                      >
+                        GENERAL
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <h4 style={{ 
+                  fontSize: isMobile ? 16 : 22, fontWeight: 600, marginBottom: isMobile ? 8 : 12, 
+                  lineHeight: 1.3, color: theme.text, letterSpacing: '-0.02em' 
+                }}>
+                  {blog.topic}
+                </h4>
+                <p style={{ fontSize: isMobile ? 12 : 13, color: theme.muted, fontWeight: 500, marginBottom: isMobile ? 10 : 16 }}>
+                  Zain on {new Date(blog.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                </p>
+                <p style={{ fontSize: isMobile ? 13 : 15, color: theme.muted, lineHeight: 1.7 }}>
+                  {getExcerpt(blog.content, 12)}
+                </p>
+              </motion.div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+    </>
+  );
+}
+
+
+
+

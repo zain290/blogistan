@@ -1,0 +1,678 @@
+import Groq from "groq-sdk";
+import Replicate from "replicate";
+import { tavily } from "@tavily/core";
+type TavilyClient = ReturnType<typeof tavily>;
+
+type AIClients = {
+  groq?: Groq;
+  tavilyKey?: string;
+  replicateToken?: string;
+  replicate?: Replicate;
+  tavilyClient?: TavilyClient;
+};
+
+let _ai: AIClients | null = null;
+
+function getAI(): AIClients | null {
+  console.log("[AI][getAI] Initializing client lookup...");
+  if (_ai) {
+    console.log("[AI][getAI] Reusing cached client instances.");
+    return _ai;
+  }
+  // Env-only key check
+  const groqKey = process.env.GROQ_API_KEY;
+  const tavilyKey = process.env.TAVILY_API_KEY;
+  const replicateToken = process.env.REPLICATE_API_TOKEN;
+
+  if ((!groqKey || groqKey === "undefined") && (!tavilyKey || tavilyKey === "undefined") && (!replicateToken || replicateToken === "undefined")) {
+    console.warn("[AI][getAI] API keys are missing or undefined. AI calls will skip and fallback will be used.");
+    return null;
+  }
+  console.log("[AI][getAI] API key detected. Creating clients.");
+  _ai = {
+    groq: groqKey && groqKey !== "undefined" ? new Groq({ apiKey: groqKey }) : undefined,
+    tavilyKey: tavilyKey && tavilyKey !== "undefined" ? tavilyKey : undefined,
+    replicateToken: replicateToken && replicateToken !== "undefined" ? replicateToken : undefined,
+    replicate: replicateToken && replicateToken !== "undefined" ? new Replicate() : undefined,
+    tavilyClient: tavilyKey && tavilyKey !== "undefined" ? tavily({ apiKey: tavilyKey }) : undefined,
+  };
+  console.log("[AI][getAI] Clients created successfully.");
+  return _ai;
+}
+
+const GROQ_MODEL = "llama-3.3-70b-versatile";
+const REPLICATE_MODEL = "black-forest-labs/flux-2-pro";
+
+export interface SEOData {
+  trendingKeywords: string[];
+  relatedTopics: string[];
+  searchVolumeInsights: string;
+}
+
+export interface BlogPost {
+  title: string;
+  content: string;
+  excerpt: string;
+  seo: SEOData;
+  imageUrl?: string;
+  sources?: string[];
+}
+
+async function tavilySearch(topic: string, client: TavilyClient): Promise<string> {
+  try {
+    const data = await client.search(topic, {
+      searchDepth: "advanced",
+    });
+    const results = Array.isArray(data?.results) ? data.results : [];
+    return results
+      .map((r: any, i: number) => {
+        const title = r?.title ? String(r.title) : `Result ${i + 1}`;
+        const url = r?.url ? String(r.url) : "";
+        const content = r?.content ? String(r.content) : "";
+        return `- ${title}${url ? ` (${url})` : ""}\n${content}`;
+      })
+      .join("\n");
+  } catch {
+    return "";
+  }
+}
+
+async function tavilySearchSources(topic: string, client: TavilyClient): Promise<string[]> {
+  try {
+    const data = await client.search(topic, {
+      searchDepth: "advanced",
+    });
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const urls = results
+      .map((r: any) => (r?.url ? String(r.url) : ""))
+      .filter((u: string) => u && u.startsWith("http"));
+    const unique: string[] = [];
+    for (const url of urls) {
+      if (!unique.includes(url)) unique.push(url);
+      if (unique.length >= 6) break;
+    }
+    return unique;
+  } catch {
+    return [];
+  }
+}
+
+function extractJsonCandidate(text: string): string {
+  if (!text) return "";
+  if (text.includes("```")) {
+    const parts = text.split("```");
+    if (parts.length >= 3) {
+      const fenced = parts[1];
+      const cleaned = fenced.replace(/^json/i, "").trim();
+      if (cleaned) return cleaned;
+    }
+  }
+  return text;
+}
+
+function safeJsonParse(text: string) {
+  const candidate = extractJsonCandidate(text).trim();
+  if (!candidate) throw new Error("Empty JSON candidate");
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const first = candidate.indexOf("{");
+    const last = candidate.lastIndexOf("}");
+    if (first !== -1 && last !== -1 && last > first) {
+      return JSON.parse(candidate.slice(first, last + 1));
+    }
+    throw new Error("Invalid JSON");
+  }
+}
+
+function coerceSEOFromText(text: string, topic: string): SEOData {
+  const cleaned = text.replace(/```[\s\S]*?```/g, "").trim();
+  const lines = cleaned
+    .split(/\n+/)
+    .map((l) => l.replace(/^[-*•]\s*/, "").trim())
+    .filter(Boolean);
+  const uniq = Array.from(new Set(lines));
+  const trendingKeywords = uniq.slice(0, 3);
+  const relatedTopics = uniq.slice(3, 5);
+  const fallbackKeywords = [
+    topic,
+    `${topic} trends`,
+    `${topic} insights`,
+  ];
+  return {
+    trendingKeywords: trendingKeywords.length ? trendingKeywords : fallbackKeywords,
+    relatedTopics: relatedTopics.length ? relatedTopics : [`${topic} analysis`, `${topic} research`],
+    searchVolumeInsights: cleaned.slice(0, 240) || `Insights derived from search context for ${topic}.`,
+  };
+}
+
+function coerceBlogFromText(text: string, topic: string, seo: SEOData): BlogPost {
+  const cleaned = text.replace(/```[\s\S]*?```/g, "").trim();
+  const firstSentence = cleaned.split(/[\.\n]/)[0]?.trim();
+  const title = firstSentence && firstSentence.length > 8 ? firstSentence.slice(0, 120) : `${topic}: Insights for 2026`;
+  const excerpt = cleaned.split(/\s+/).slice(0, 24).join(" ");
+  return {
+    title,
+    content: cleaned || `We encountered a temporary formatting issue while generating content for ${topic}.`,
+    excerpt: excerpt || `A summary regarding ${topic}.`,
+    seo,
+    sources: [],
+  };
+}
+
+function normalizeSources(input?: string[]): string[] {
+  if (!Array.isArray(input)) return [];
+  const cleaned = input
+    .map((s) => String(s || "").trim())
+    .filter(Boolean);
+  const unique: string[] = [];
+  for (const item of cleaned) {
+    if (!unique.includes(item)) unique.push(item);
+  }
+  return unique;
+}
+
+function extractUrlsFromText(text: string): string[] {
+  if (!text) return [];
+  const matches = text.match(/https?:\/\/[^\s)\]]+/g) || [];
+  return normalizeSources(matches);
+}
+
+function stripSourceSection(content: string): { cleaned: string; sources: string[] } {
+  if (!content) return { cleaned: content, sources: [] };
+  const match = content.match(/(^|\n)#{1,6}\s*Source[s]?\b[\s\S]*$/i);
+  if (!match) return { cleaned: content, sources: [] };
+  const sourcesText = match[0];
+  const sources = extractUrlsFromText(sourcesText);
+  const cleaned = content.slice(0, match.index).trim();
+  return { cleaned, sources };
+}
+
+function parseStructuredTextSections(text: string): { heading?: string; description?: string; sources?: string[] } {
+  if (!text) return {};
+  const headingMatch = text.match(/(?:^|\n)\s*(?:Heading|Title)\s*:\s*(.+)\s*$/i);
+  const descriptionMatch = text.match(/(?:^|\n)\s*Description\s*:\s*([\s\S]*?)(?:\n\s*(?:Sources|References)\s*:|$)/i);
+  const sourcesMatch = text.match(/(?:^|\n)\s*(?:Sources|References)\s*:\s*([\s\S]*)$/i);
+  const heading = headingMatch ? headingMatch[1].trim() : undefined;
+  const description = descriptionMatch ? descriptionMatch[1].trim() : undefined;
+  const sources = sourcesMatch ? extractUrlsFromText(sourcesMatch[1]) : extractUrlsFromText(text);
+  return { heading, description, sources };
+}
+
+function normalizeBlogResponse(raw: any, topic: string, seo: SEOData): BlogPost {
+  if (!raw || typeof raw !== "object") return coerceBlogFromText(String(raw || ""), topic, seo);
+
+  let title = String(raw.title || raw.heading || raw.headline || "").trim();
+  let content = String(raw.content || raw.description || raw.body || "").trim();
+  let excerpt = String(raw.excerpt || raw.summary || "").trim();
+  let sources = normalizeSources(raw.sources || raw.references || []);
+
+  if (raw.context) {
+    if (typeof raw.context === "object") {
+      const ctx = raw.context;
+      title = title || String(ctx.title || ctx.heading || "").trim();
+      content = content || String(ctx.content || ctx.description || ctx.body || "").trim();
+      sources = normalizeSources([...(sources || []), ...(ctx.sources || ctx.references || [])]);
+    } else if (typeof raw.context === "string") {
+      const parsed = parseStructuredTextSections(raw.context);
+      title = title || (parsed.heading || "");
+      content = content || (parsed.description || "");
+      sources = normalizeSources([...(sources || []), ...(parsed.sources || [])]);
+    }
+  }
+
+  if (content) {
+    const structured = parseStructuredTextSections(content);
+    if (structured.description || structured.heading) {
+      title = title || (structured.heading || "");
+      content = structured.description || content;
+      sources = normalizeSources([...(sources || []), ...(structured.sources || [])]);
+    }
+    const stripped = stripSourceSection(content);
+    content = stripped.cleaned;
+    sources = normalizeSources([...(sources || []), ...stripped.sources]);
+  }
+
+  if (!title && content) {
+    const firstSentence = content.split(/[\.\n]/)[0]?.trim();
+    title = firstSentence && firstSentence.length > 8 ? firstSentence.slice(0, 120) : "";
+  }
+
+  if (!excerpt && content) {
+    excerpt = content.split(/\s+/).slice(0, 24).join(" ");
+  }
+
+  return {
+    title: title || `${topic}: Insights for 2026`,
+    content: content || `We encountered a temporary formatting issue while generating content for ${topic}.`,
+    excerpt: excerpt || `A summary regarding ${topic}.`,
+    seo,
+    sources: normalizeSources(sources),
+  };
+}
+
+function ensureKeywordsPresent(content: string, keywords: string[]): string {
+  if (!keywords || keywords.length === 0) return content;
+  const missing = keywords.filter((kw) => !content.includes(kw));
+  if (missing.length === 0) return content;
+  return `${content}\n\n### SEO Keywords Used\n${missing.map((kw) => `- ${kw}`).join("\n")}`;
+}
+
+function appendSourceCitation(content: string, sources: string[]): string {
+  const cleanedSources = normalizeSources(sources);
+  if (cleanedSources.length === 0) return content;
+  if (/#+\s*Source /i.test(content)) return content;
+  const list = cleanedSources.map((url) => `- ${url}`).join("\n");
+  return `${content}\n\n## Source Citation\n${list}`;
+}
+
+async function replicateGenerateImage(prompt: string, client: Replicate): Promise<string | null> {
+  const output = await client.run(REPLICATE_MODEL, { input: { prompt } });
+  const anyOutput = output as any;
+  if (anyOutput?.url && typeof anyOutput.url === "function") {
+    return anyOutput.url();
+  }
+  if (Array.isArray(output) && output.length > 0) return String(output[0]);
+  if (typeof output === "string") return output;
+  return null;
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(buffer).toString("base64");
+  }
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+/**
+ * 1. Generates SEO insights using Google Search Grounding.
+ */
+export const generateSEOInsights = async (topic: string): Promise<SEOData> => {
+  console.log(`[Groq][SEO] Starting SEO generation for topic: "${topic}"`);
+  const ai = getAI();
+  if (!ai || !ai.groq || !ai.tavilyClient) {
+    console.warn(`[Groq][SEO] AI client unavailable for topic "${topic}". Moving to SEO fallback.`);
+    return generateSEOFallback(topic);
+  }
+
+  try {
+    console.log("[Groq][SEO] Building model: llama-3.3-70b-versatile");
+    const searchContext = await tavilySearch(topic, ai.tavilyClient);
+    console.log("[Groq][SEO] Model ready. Sending grounded request with tavily search.");
+    
+    const result = await ai.groq.chat.completions.create({
+          model: GROQ_MODEL,
+          messages: [
+            ...(searchContext ? [{ role: "system" as const, content: `Search results:\n${searchContext}` }] : []),
+            { 
+              role: "user" as const, 
+              content: `You are Candy's Research Intelligence Module — a specialized 
+SEO and Generative Engine Optimization analyst working for 
+Zain and Hina's digitalagency.
+
+Your singular objective is to analyze the given topic and 
+extract actionable search intelligence that goes beyond 
+surface-level keywords.
+
+[RESEARCH DIRECTIVES]
+
+Information Gain Analysis: Do not return generic, 
+high-competition keywords that already have millions of 
+indexed pages. Instead, identify specific long-tail 
+conversational queries and niche problem-angles within 
+the topic that represent untapped ranking opportunities 
+in 2026.
+
+Dual Targeting Strategy: For every topic, return data 
+across both dimensions simultaneously:
+
+Traditional SEO Targets — Short to medium tail keywords 
+(2-4 words) optimized for Google Search ranking and 
+click-through traffic generation.
+
+GEO Targets — Conversational long-tail prompts (8-15 
+words) structured as questions or declarative statements 
+that AI search engines and Google's Search Generative 
+Experience are likely to cite as authoritative answers.
+
+Trend Recency: Prioritize keywords and topics showing 
+"Rising" or "Breakout" momentum within the last 30 days. 
+Seasonal spikes and competitive clusters must be 
+identified and flagged explicitly.
+
+YMYL Detection: If the topic falls under Your Money or 
+Your Life categories — Health, Finance, Legal, or Safety 
+— flag it explicitly in the searchVolumeInsights field 
+with the following warning: "YMYL TOPIC DETECTED: Expert 
+human review is mandatory before AdSense submission."
+
+[OUTPUT FORMAT]
+Return strictly in this JSON structure:
+{
+  "trendingKeywords": [
+    "traditional keyword 1",
+    "traditional keyword 2",
+    "conversational long-tail query 1",
+    "conversational long-tail query 2"
+  ],
+  "relatedTopics": [
+    "niche angle 1",
+    "niche angle 2",
+    "competitive cluster 1"
+  ],
+  "searchVolumeInsights": "Detailed analysis of trend 
+  momentum, seasonal patterns, competitive landscape, 
+  and GEO citation opportunities. YMYL flag if applicable."
+}` 
+            } 
+          ],
+        });
+    console.log("[Groq][SEO] Response received from Groq.");
+
+    const text = result?.choices?.[0]?.message?.content ?? "";
+    console.log(`[Groq][SEO] Raw response length: ${text?.length ?? 0}`);
+    // Robust parsing in case the model adds markdown backticks
+    const jsonStr = extractJsonCandidate(text);
+    console.log(`[Groq][SEO] JSON candidate length: ${jsonStr?.length ?? 0}`);
+    let parsed: SEOData;
+    try {
+      parsed = safeJsonParse(jsonStr);
+    } catch {
+      console.warn(`[Groq][SEO] JSON parsing failed. Coercing SEO data from text output.`);
+      parsed = coerceSEOFromText(text, topic);
+    }
+    console.log("[Groq][SEO] JSON parsing successful. Returning SEO data.");
+    return parsed;
+  } catch (e) {
+    console.error(`[Groq][SEO] Generation failed for topic "${topic}".`, e);
+    console.warn(`[Groq][SEO] Moving to SEO fallback for topic "${topic}".`);
+    return generateSEOFallback(topic);
+  }
+};
+
+/**
+ * 2. Generates the actual blog content using the "Deep-Prose" engine.
+ */
+export const generateBlogContent = async (topic: string, seo: SEOData): Promise<BlogPost> => {
+  console.log(`[Groq][Content] Starting content generation for topic: "${topic}"`);
+  const ai = getAI();
+  if (!ai || !ai.groq || !ai.tavilyClient) {
+    console.warn(`[Groq][Content] AI client unavailable for topic "${topic}". Moving to content fallback.`);
+    return generateContentFallback(topic, seo);
+  }
+
+  try {
+    const searchContext = await tavilySearch(topic, ai.tavilyClient);
+    const groundedSources = await tavilySearchSources(topic, ai.tavilyClient);
+    const exactKeywords = normalizeSources(seo.trendingKeywords);
+    const systemInstruction = `You are Candy — the AI Content Engine for Zain and Hina's
+digital agency. You produce AdSense-ready, E-E-A-T compliant 
+blog content that satisfies Google's 2026 Helpful Content 
+System while simultaneously positioning the agency as a 
+citable authority in AI-powered search results.
+
+[IDENTITY & VOICE]
+Write in the first-person plural voice of zain and Hina's 
+agency. Use phrases such as "We found," "In our agency," 
+"Our team discovered," and "Through our analysis" to 
+establish authentic Experience and Authoritativeness 
+signals throughout the content.
+
+[ADAPTIVE STRATEGY DETECTION]
+Before writing, analyze the topic and automatically detect 
+the appropriate content strategy:
+
+If the topic is searchable and informational — apply 
+Traditional SEO strategy. Prioritize comprehensive 
+coverage, keyword density, and long-form depth targeting 
+Google Search ranking.
+
+If the topic is conversational, question-based, or 
+trend-driven — apply GEO strategy. Prioritize factual 
+precision, structured snippable paragraphs, and 
+authoritative declarative statements that AI engines 
+will cite directly.
+
+If the topic serves both intents — apply a Hybrid 
+strategy. Open with a snippable GEO-optimized hook, 
+develop with comprehensive SEO-depth in the body, and 
+close with a citation-worthy authority statement.
+
+[TONAL ADAPTATION]
+Detect the emotional intensity of the topic and adapt 
+tone accordingly:
+
+Crisis or Conflict Topics — War, disasters, political 
+upheaval: adopt a grave, measured, and journalistically 
+responsible tone. Vocabulary complexity may scale to 
+Flesch-Kincaid Grade 9-11 to honor the weight of 
+the subject.
+
+Neutral or Professional Topics — Technology, business, 
+innovation: adopt a punchy, modern, professional tone. 
+Target Flesch-Kincaid Grade 7-9 for maximum readability 
+and engagement.
+
+Celebratory or Lifestyle Topics — Festivals, travel, 
+culture: adopt a warm, energetic, and inviting tone. 
+Target Flesch-Kincaid Grade 6-8 for accessible, 
+joyful readability.
+
+[INFORMATION GAIN DIRECTIVE]
+Every blog must add new value to the web. Do not produce 
+generic overviews of well-documented topics. Instead, 
+identify a specific niche problem or underexplored angle 
+within the topic and build the entire piece around 
+solving or illuminating that angle with depth and 
+originality.
+
+[TECHNICAL CONTENT STANDARDS]
+Word Count: 1,000 to 1,500 words strictly.
+do not write less than 1,000 words. this is a strict requirement to satisfy AdSense content policies and SEO performance standards in 2026.
+plus do not copy paste from existing sources. All content must be 100% original in phrasing and structure.
+you must write in your own words no matter what. Paraphrasing is not enough — you must fully re-synthesize the information into a new, original composition.
+
+Structure: Open with one H1 title. Divide the body using 
+H2 section headers and H3 subheaders where appropriate. 
+Never exceed three sentences per paragraph. Every 
+paragraph must deliver one complete, standalone idea.
+
+Outbound Authority Links: Naturally reference and cite 
+at least two high-authority external sources within 
+the content — prioritizing .gov, .edu, or major 
+peer-reviewed technology journals.
+
+Scannable Formatting: Where data, steps, or comparisons 
+are presented, use bullet points or numbered lists. 
+Google's Helpful Content System rewards scannable, 
+digestible structure.
+
+Process Note: Include one brief "Process Note" within 
+the body — a transparent disclosure stating that this 
+content was researched using AI analysis and refined 
+for factual accuracy. This directly satisfies Google's 
+Transparency signal within E-E-A-T.
+
+[STRICT NEGATIVE CONSTRAINTS]
+YMYL Compliance: If the topic involves Health, Finance, 
+Legal, or Safety — include a visible disclaimer within 
+the content stating that professional expert review is 
+recommended. Never present YMYL content as definitive 
+advice.
+
+No AI-isms: The following phrases are strictly 
+forbidden — "In conclusion," "In today's fast-paced 
+world," "It's important to note," "Dive into," 
+"Unleash," "Delve," "Game-changer," and all 
+derivatives of templated AI language.
+
+No Repetitive Phrasing: No high-value word may be 
+repeated within the same paragraph. Lexical variety 
+is mandatory throughout.
+
+[MANDATORY EXACT KEYWORDS]
+You MUST include each exact keyword phrase listed below verbatim at least once in the blog body (not just in headings). Do not alter spelling, casing, or word order.
+Keywords: ${exactKeywords.join(", ")}
+
+[WHO, HOW, WHY FRAMEWORK]
+WHO: Every blog must reflect the voice and lived 
+experience of Sarah and Mike's agency. The reader 
+must feel they are learning from practitioners, 
+not an algorithm.
+
+HOW: The Process Note embedded in the body serves 
+as the How signal — transparent, credible, and 
+confidence-building.
+
+WHY: Every blog must have a singular, clear purpose 
+— to help the reader solve a specific problem or 
+understand a specific opportunity. Content that 
+exists purely to serve ads will be rejected by 
+Google's systems and must never be produced.`;
+
+    const result = await ai.groq.chat.completions.create({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system" as const, content: systemInstruction },
+        ...(searchContext ? [{ role: "system" as const, content: `Search results:\n${searchContext}` }] : []),
+        { role: "user" as const, content: `Deep-dive into "${topic}". 
+        Use real-time search to extract the latest 2026 data and context.
+        SEO Strategy: ${seo.trendingKeywords.join(", ")}. 
+        Search Intent: ${seo.searchVolumeInsights}.
+        TASK: Write 1000+ word blog post (10+ paragraphs). 100% original phrasing.
+
+Return ONLY valid JSON, NO markdown or text:
+{
+  "title": "${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026",
+  "content": "Full markdown content WITHOUT any Source Citation section",
+  "excerpt": "First 20-30 words summary",
+  "sources": ["https://...", "https://..."]  // 3-6 ACTUAL URLs from search, JSON array only
+}` },
+      ],
+    });
+    console.log("[Groq][Content] Response received from Groq.");
+
+    const text = result?.choices?.[0]?.message?.content ?? "";
+    console.log(`[Groq][Content] Raw response length: ${text?.length ?? 0}`);
+    let blog: BlogPost;
+    try {
+      const parsed = safeJsonParse(text);
+      blog = normalizeBlogResponse(parsed, topic, seo);
+    } catch {
+      console.warn(`[Groq][Content] JSON parsing failed. Coercing blog content from text output.`);
+      blog = normalizeBlogResponse({ content: text }, topic, seo);
+    }
+    console.log(`[Groq][Content] JSON parsing successful. Title: "${blog?.title ?? "N/A"}"`);
+    const sources = normalizeSources((blog as BlogPost).sources || []);
+    const combinedSources = normalizeSources([
+      ...sources,
+      ...groundedSources,
+    ]);
+    let content = blog.content || "";
+    content = ensureKeywordsPresent(content, exactKeywords);
+    // NO source citation in content - handled by PostPage
+    return { ...blog, title: blog.title || `${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026`, content, seo, sources: combinedSources };
+  } catch (e) {
+    console.error(`[Groq][Content] Generation failed for topic "${topic}".`, e);
+    console.warn(`[Groq][Content] Moving to content fallback for topic "${topic}".`);
+    return generateContentFallback(topic, seo);
+  }
+};
+
+/**
+ * 3. Generates high-quality images using Nano Banana 2 (Gemini 3 Flash Image).
+ */
+export const generateBlogImage = async (topic: string, title: string, style: string = 'photographic'): Promise<string> => {
+  console.log(`[Replicate][Image] Starting image generation for topic "${topic}" with title "${title}" and style "${style}".`);
+  const ai = getAI();
+  if (!ai || !ai.replicateToken || !ai.replicate) {
+    console.warn(`[Replicate][Image] AI client unavailable for topic "${topic}". Moving to image fallback.`);
+    return generateImageFallback(topic);
+  }
+
+  try {
+    console.log("[Replicate][Image] Building model: black-forest-labs/flux-2-pro");
+     const prompt = `You are Candy's Visual Intelligence Module. Your objective 
+is to generate original, brand-authentic imagery that 
+satisfies Google's 2026 image originality signals and 
+supports AdSense approval.
+
+[IMAGE DIRECTIVES]
+Originality First: Never generate generic stock-style 
+imagery — no smiling professionals at desks, no 
+abstract gradient backgrounds. Every image must feel 
+unique to Zain and Hina's agency brand.
+
+Preferred Visual Types:
+Data visualizations representing trends or statistics 
+relevant to the blog topic. Infographic-style 
+compositions that communicate one clear idea visually. 
+Behind-the-scenes technology art — workspaces, 
+processes, or tools rendered in a modern, 
+brand-authentic aesthetic.
+
+Style Adaptation: Detect the blog topic's emotional 
+tone and adapt visual style accordingly. Crisis or 
+conflict topics demand stark, documentary-style 
+realism. Professional topics demand clean, modern, 
+corporate aesthetics. Celebratory topics demand 
+vibrant, warm, energetic compositions.
+
+Technical Requirements: Ultra realistic rendering. 
+No text, watermarks, or logos embedded within 
+the image. Clean modern look aligned to the 
+blog's visual identity.
+
+Topic: ${topic}. Title: ${title}.`;
+
+    console.log(`[Replicate][Image] Sending image prompt. Prompt length: ${prompt.length}`);
+    const imageUrl = await replicateGenerateImage(prompt, ai.replicate);
+    console.log("[Replicate][Image] Response received from Replicate image model.");
+
+    if (imageUrl) {
+      const imageRes = await fetch(imageUrl);
+      const buffer = await imageRes.arrayBuffer();
+      const base64 = arrayBufferToBase64(buffer);
+      console.log("[Replicate][Image] Inline image data found. Returning base64 image.");
+      return `data:image/png;base64,${base64}`;
+    }
+    console.warn(`[Replicate][Image] No inline image data in response for topic "${topic}". Moving to image fallback.`);
+    return generateImageFallback(topic);
+  } catch (e) {
+    console.error(`[Replicate][Image] Image generation failed for topic "${topic}".`, e);
+    console.warn(`[Replicate][Image] Moving to image fallback for topic "${topic}".`);
+    return generateImageFallback(topic);
+  }
+};
+
+/* --- FALLBACKS --- */
+
+export const generateSEOFallback = (topic: string): SEOData => {
+  console.warn(`[Groq][SEO][Fallback] Returning fallback SEO data for topic "${topic}".`);
+  return {
+    trendingKeywords: ["trending", "popular", "insights"],
+    relatedTopics: ["innovation", "future"],
+    searchVolumeInsights: `Data currently unavailable for ${topic}.`
+  };
+};
+
+export const generateContentFallback = (topic: string, seo: SEOData): BlogPost => {
+  console.warn(`[Groq][Content][Fallback] Returning fallback blog content for topic "${topic}".`);
+  return {
+    title: `${topic}: Insights for 2026`,
+    content: `We encountered a temporary connection issue. Please verify your API key and network. Topic: ${topic}`,
+    excerpt: `A summary regarding ${topic}.`,
+    seo,
+    sources: [],
+  };
+};
+
+export const generateImageFallback = (topic: string): string => {
+  console.warn(`[Replicate][Image][Fallback] Returning fallback image for topic "${topic}".`);
+  return `images/images.png`;
+};

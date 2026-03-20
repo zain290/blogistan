@@ -1,0 +1,350 @@
+import mysql from 'mysql2/promise';
+
+// MySQL connection configuration
+const dbConfig = {
+  host: "192.168.101.248",
+  user: "zain",
+  password: "samsung1",
+  database: "blogs",
+  port: 3306
+};
+
+type BlogRow = {
+  id?: number;
+  topic: string;
+  content: string;
+  seo_data: string;
+  image_url?: string | null;
+  category?: string | null;
+  sources_json?: string | null;
+  likes?: number;
+  created_at?: string;
+};
+type ScheduleRow = {
+  id?: number;
+  topic: string;
+  content: string;
+  seo_data: string;
+  image_url?: string | null;
+  category?: string | null;
+  sources_json?: string | null;
+  likes?: number;
+  scheduled_for: string;
+  status?: 'scheduled' | 'published' | 'canceled';
+  created_at?: string;
+};
+
+// Pool for MySQL connections
+let pool: mysql.Pool | null = null;
+
+function getPool() {
+  if (!pool) {
+    pool = mysql.createPool({
+      ...dbConfig,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0
+    });
+  }
+  return pool;
+}
+
+async function initDatabase() {
+  const pool = getPool();
+  
+  // Create the blogs table if it doesn't exist
+  // Note: Using LONGTEXT for image_url to support base64 image data from Gemini AI
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS blogs (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      topic TEXT NOT NULL,
+      content TEXT NOT NULL,
+      seo_data TEXT NOT NULL,
+      image_url LONGTEXT,
+      category TEXT,
+      sources_json LONGTEXT,
+      likes INT NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS blog_schedules (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      topic TEXT NOT NULL,
+      content TEXT NOT NULL,
+      seo_data TEXT NOT NULL,
+      image_url LONGTEXT,
+      category TEXT,
+      sources_json LONGTEXT,
+      likes INT NOT NULL DEFAULT 0,
+      scheduled_for DATETIME NOT NULL,
+      status ENUM('scheduled','published','canceled') NOT NULL DEFAULT 'scheduled',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  
+  // Also try to alter the column if it exists with old type (TEXT) - handles existing tables
+  try {
+    await pool.execute(`ALTER TABLE blogs MODIFY image_url LONGTEXT`);
+    console.log('Updated image_url column to LONGTEXT');
+  } catch (e: any) {
+    // Ignore error if column is already LONGTEXT or table doesn't exist yet
+    if (e.code !== 'ER_BAD_FIELD_ERROR' && !e.message?.includes('LONGTEXT')) {
+      console.log('Column update skipped (may already be LONGTEXT):', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blogs ADD COLUMN likes INT NOT NULL DEFAULT 0`);
+    console.log('Added likes column to blogs');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('Likes column update skipped:', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blogs ADD COLUMN sources_json LONGTEXT`);
+    console.log('Added sources_json column to blogs');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('sources_json column update skipped:', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blog_schedules ADD COLUMN likes INT NOT NULL DEFAULT 0`);
+    console.log('Added likes column to blog_schedules');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('Schedule likes column update skipped:', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blog_schedules ADD COLUMN sources_json LONGTEXT`);
+    console.log('Added sources_json column to blog_schedules');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('sources_json column update skipped:', e.message);
+    }
+  }
+  
+  console.log('MySQL database initialized');
+}
+
+// Initialize database on module load
+initDatabase().catch(err => {
+  console.error('Failed to initialize MySQL database:', err);
+});
+
+// Cache for blogs
+let blogsCache: BlogRow[] | null = null;
+let blogByIdCache: Map<number, BlogRow> | null = null;
+
+function buildIdMap(rows: BlogRow[]) {
+  const map = new Map<number, BlogRow>();
+  for (const row of rows) {
+    if (typeof row.id === 'number') {
+      map.set(row.id, row);
+    }
+  }
+  return map;
+}
+
+async function hydrateCacheFromDatabase() {
+  if (blogsCache && blogByIdCache) return;
+  
+  const pool = getPool();
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>('SELECT * FROM blogs ORDER BY created_at DESC');
+  blogsCache = rows as BlogRow[];
+  blogByIdCache = buildIdMap(rows as BlogRow[]);
+}
+
+export async function warmBlogCache() {
+  await hydrateCacheFromDatabase();
+}
+
+export async function getAllBlogs() {
+  await hydrateCacheFromDatabase();
+  return blogsCache!;
+}
+
+export async function getBlogById(id: number) {
+  await hydrateCacheFromDatabase();
+  const fromCache = blogByIdCache!.get(id);
+  if (fromCache) return fromCache;
+  return null;
+}
+
+export async function insertBlog(row: BlogRow) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    'INSERT INTO blogs (topic, content, seo_data, image_url, category, sources_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.likes ?? 0]
+  );
+  
+  const insertedId = Number(result.insertId);
+
+  // Keep memory cache in sync after insert
+  if (blogsCache && blogByIdCache) {
+    const [rows] = await pool.execute<mysql.RowDataPacket[]>('SELECT * FROM blogs WHERE id = ?', [insertedId]);
+    if (rows.length > 0) {
+      const insertedRow = rows[0] as BlogRow;
+      blogsCache.unshift(insertedRow);
+      blogByIdCache.set(insertedId, insertedRow);
+    }
+  }
+
+  return insertedId;
+}
+
+export async function deleteBlogById(id: number) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>('DELETE FROM blogs WHERE id = ?', [id]);
+
+  if (blogsCache && blogByIdCache) {
+    blogsCache = blogsCache.filter((row) => row.id !== id);
+    blogByIdCache.delete(id);
+  }
+
+  return result.affectedRows > 0;
+}
+
+export async function updateBlogById(id: number, row: BlogRow) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    'UPDATE blogs SET topic = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, likes = COALESCE(?, likes) WHERE id = ?',
+    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.likes ?? null, id]
+  );
+
+  if (blogsCache && blogByIdCache) {
+    const [rows] = await pool.execute<mysql.RowDataPacket[]>('SELECT * FROM blogs WHERE id = ?', [id]);
+    if (rows.length > 0) {
+      const updatedRow = rows[0] as BlogRow;
+      blogsCache = blogsCache.map((r) => (r.id === id ? updatedRow : r));
+      blogByIdCache.set(id, updatedRow);
+    }
+  }
+
+  return result.affectedRows > 0;
+}
+
+export async function insertSchedule(row: ScheduleRow) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    'INSERT INTO blog_schedules (topic, content, seo_data, image_url, category, sources_json, likes, scheduled_for, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.likes ?? 0, row.scheduled_for, row.status || 'scheduled']
+  );
+  return Number(result.insertId);
+}
+
+export async function getAllSchedules() {
+  const pool = getPool();
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    "SELECT * FROM blog_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for ASC"
+  );
+  return rows as ScheduleRow[];
+}
+
+export async function updateScheduleById(id: number, row: Partial<ScheduleRow>) {
+  const pool = getPool();
+  const fields: string[] = [];
+  const values: any[] = [];
+  const add = (key: keyof ScheduleRow, value: any) => {
+    if (value === undefined) return;
+    fields.push(`${key} = ?`);
+    values.push(value);
+  };
+  add('topic', row.topic);
+  add('content', row.content);
+  add('seo_data', row.seo_data);
+  add('image_url', row.image_url);
+  add('category', row.category);
+  add('sources_json', row.sources_json);
+  add('likes', row.likes);
+  add('scheduled_for', row.scheduled_for);
+  add('status', row.status);
+  if (fields.length === 0) return false;
+  values.push(id);
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    `UPDATE blog_schedules SET ${fields.join(', ')} WHERE id = ?`,
+    values
+  );
+  return result.affectedRows > 0;
+}
+
+export async function deleteScheduleById(id: number) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>('DELETE FROM blog_schedules WHERE id = ?', [id]);
+  return result.affectedRows > 0;
+}
+
+export async function publishDueSchedules() {
+  const pool = getPool();
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.execute<mysql.RowDataPacket[]>(
+      "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND scheduled_for <= CONVERT_TZ(NOW(), @@session.time_zone, '+05:00') ORDER BY scheduled_for ASC FOR UPDATE"
+    );
+    const due = rows as ScheduleRow[];
+    for (const entry of due) {
+      const [result] = await conn.execute<mysql.ResultSetHeader>(
+        'INSERT INTO blogs (topic, content, seo_data, image_url, category, sources_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [entry.topic, entry.content, entry.seo_data, entry.image_url || null, entry.category || null, entry.sources_json || null, entry.likes ?? 0]
+      );
+      if (blogsCache && blogByIdCache) {
+        const insertedId = Number(result.insertId);
+        const [rowsAfter] = await conn.execute<mysql.RowDataPacket[]>('SELECT * FROM blogs WHERE id = ?', [insertedId]);
+        if (rowsAfter.length > 0) {
+          const insertedRow = rowsAfter[0] as BlogRow;
+          blogsCache.unshift(insertedRow);
+          blogByIdCache.set(insertedId, insertedRow);
+        }
+      }
+      await conn.execute("UPDATE blog_schedules SET status = 'published' WHERE id = ?", [entry.id]);
+    }
+    await conn.commit();
+    return due.length;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+export async function close() {
+  if (pool) {
+    await pool.end();
+    pool = null;
+    blogsCache = null;
+    blogByIdCache = null;
+  }
+}
+
+export const DB_PATH = 'MySQL: 192.168.101.248:3306/blogs';
+
+export async function incrementBlogLikes(id: number, delta: number = 1) {
+  const pool = getPool();
+  await pool.execute<mysql.ResultSetHeader>(
+    'UPDATE blogs SET likes = GREATEST(likes + ?, 0) WHERE id = ?',
+    [delta, id]
+  );
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>('SELECT likes FROM blogs WHERE id = ?', [id]);
+  if (rows.length === 0) return null;
+  const likes = Number(rows[0].likes || 0);
+
+  if (blogsCache && blogByIdCache) {
+    const cached = blogByIdCache.get(id);
+    if (cached) {
+      cached.likes = likes;
+      blogsCache = blogsCache.map((r) => (r.id === id ? { ...r, likes } : r));
+      blogByIdCache.set(id, { ...cached, likes });
+    }
+  }
+
+  return likes;
+}

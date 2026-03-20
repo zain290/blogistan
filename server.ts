@@ -1,0 +1,550 @@
+import express from "express";
+import { createServer as createViteServer } from "vite";
+import path from "path";
+import dotenv from 'dotenv';
+
+
+// Load .env in local development so `process.env` matches hosted environments
+
+
+// --- FIXED: Ensure .env is loaded correctly relative to this file ---
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({
+  path: path.resolve(process.cwd(), '.env')
+});
+console.log("AI_ADMIN_USER:", process.env.AI_ADMIN_USER);
+console.log("AI_ADMIN_PASS:", process.env.AI_ADMIN_PASS);
+// Import AI service functions (server-side only)
+import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSEOFallback, generateContentFallback, generateImageFallback } from './src/services/Ai';
+
+/**
+ * DATABASE SETUP
+ * We use MySQL for the database.
+ * This stores our generated blogs so they persist across sessions.
+ */
+import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, DB_PATH } from './src/db';
+import { fileURLToPath } from "url";
+console.log('Using MySQL DB at:', DB_PATH);
+
+/**
+ * SERVER INITIALIZATION
+ * This function sets up the Express server and integrates Vite for frontend development.
+ */
+async function startServer() {
+  const app = express();
+  const PORT = parseInt(process.env.PORT || '3000', 10);
+  await warmBlogCache();
+  setInterval(async () => {
+    try {
+      const published = await publishDueSchedules();
+      if (published > 0) {
+        console.log(`Published ${published} scheduled blog(s).`);
+      }
+    } catch (err) {
+      console.error('Failed to publish scheduled blogs:', err);
+    }
+  }, 30_000);
+
+  if (!process.env.GEMINI_API_KEY) {
+    console.warn('Warning: GEMINI_API_KEY is not set. Gemini API calls will fail unless running inside AI Studio or another environment that provides credentials.');
+  } else {
+    console.log('GEMINI_API_KEY detected in environment.');
+  }
+
+  // Admin credentials for AI section (HTTP Basic Auth)
+  // NOTE: Do NOT fall back to a default password here. Require explicit configuration.
+  const ADMIN_USER = process.env.AI_ADMIN_USER;
+  const ADMIN_PASS = process.env.AI_ADMIN_PASS;
+  const ADMIN_CONFIGURED = Boolean(ADMIN_USER && ADMIN_PASS);
+  if (!ADMIN_CONFIGURED) {
+    console.error('AI admin credentials not set. Set AI_ADMIN_USER and AI_ADMIN_PASS in your .env. The /ai admin area will be inaccessible until configured.');
+  }
+
+  
+
+  // Middleware to parse JSON bodies. 
+  // We set a high limit (50mb) because we upload base64 image data.
+  app.use(express.json({ limit: '50mb' }));
+
+  // Route separation: protect the AI-admin UI under /ai, expose public blog under /blog_website
+  // We'll provide a login page at `/ai/login` that sets a cookie on successful authentication.
+  // In dev mode Vite will serve the SPA, but we guard access to `/ai` with a cookie or Basic header.
+
+  // Parse urlencoded bodies for traditional form submissions from the login page
+  app.use(express.urlencoded({ extended: true }));
+
+  // Helper to read a cookie value
+  function getCookie(req: any, name: string) {
+    const header = req.headers.cookie as string | undefined;
+    if (!header) return undefined;
+    const pairs = header.split(';').map(s => s.trim());
+    for (const p of pairs) {
+      const [k, ...rest] = p.split('=');
+      if (k === name) return rest.join('=');
+    }
+    return undefined;
+  }
+
+  // Accept either a Basic auth header or a cookie named `ai_auth` whose value is base64(user:pass)
+  function isAdminAuthed(req: any) {
+    if (!ADMIN_CONFIGURED) return false;
+    const auth = req.headers.authorization;
+    if (auth && auth.startsWith('Basic ')) {
+      const b64 = auth.slice('Basic '.length).trim();
+      try {
+        const decoded = Buffer.from(b64, 'base64').toString('utf8');
+        const [u, p] = decoded.split(':');
+        if (u === ADMIN_USER && p === ADMIN_PASS) return true;
+      } catch (e) { /* ignore */ }
+    }
+    const cookieVal = getCookie(req, 'ai_auth');
+    if (cookieVal) {
+      try {
+        const decoded = Buffer.from(cookieVal, 'base64').toString('utf8');
+        const [u, p] = decoded.split(':');
+        if (u === ADMIN_USER && p === ADMIN_PASS) return true;
+      } catch (e) { /* ignore */ }
+    }
+    return false;
+  }
+
+  // Serve a simple login page for the admin area. The page posts credentials to /ai/login.
+  app.get('/ai/login', (req, res) => {
+    if (!ADMIN_CONFIGURED) {
+      return res.status(503).send('<h1>Admin not configured</h1><p>Set AI_ADMIN_USER and AI_ADMIN_PASS in your environment.</p>');
+    }
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>cnady Admin Login</title>
+  <style>
+    :root{--brand:#E8391D;--bg:#FFFCFA;--text:#111111;--muted:#6b7280;--surface:#ffffff;--ring:rgba(232,57,29,0.2)}
+    *{box-sizing:border-box}
+    body{font-family:'DM Sans','Helvetica Neue',Helvetica,Arial,sans-serif;padding:24px;margin:0;background:radial-gradient(circle at top,#fff3ee 0%,var(--bg) 55%);color:var(--text);min-height:100vh;display:grid;place-items:center}
+    form{width:100%;max-width:430px;background:rgba(255,255,255,0.9);backdrop-filter:blur(10px);padding:28px;border-radius:22px;border:1px solid rgba(0,0,0,0.06);box-shadow:0 18px 40px rgba(0,0,0,0.08)}
+    .brand{display:flex;align-items:center;gap:10px;margin:0 0 20px}
+    .mark{width:34px;height:34px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;box-shadow:0 4px 10px rgba(232,57,29,0.2)}
+    h2{margin:0;font-size:24px;letter-spacing:-0.02em}
+    p.sub{margin:0 0 14px;color:var(--muted);font-size:14px}
+    label{display:block;font-size:13px;font-weight:600;margin:8px 0;color:#374151}
+    input{width:100%;padding:12px;margin-top:6px;border:1px solid #e5e7eb;border-radius:12px;font-size:15px;outline:none;transition:border-color .2s,box-shadow .2s}
+    input:focus{border-color:var(--brand);box-shadow:0 0 0 4px var(--ring)}
+    button{margin-top:12px;width:100%;padding:12px;border-radius:12px;background:var(--brand);color:#fff;border:0;font-weight:700;cursor:pointer}
+    button:hover{filter:brightness(.95)}
+    p.error{color:#b91c1c;font-size:13px;margin:10px 0 0}
+    p.note{margin-top:12px;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body>
+  <form id="login" method="post" action="/ai/login">
+    <div class="brand"><span class="mark">C</span><h2>cnady</h2></div>
+    <p class="sub">Sign in to access protected cnady routes.</p>
+    <label>Email or user<input name="user" required /></label>
+    <label>Password<input name="pass" type="password" required /></label>
+    <button type="submit">Sign in</button>
+    <noscript><p class="note">JavaScript disabled. Form will submit normally.</p></noscript>
+  </form>
+  <script>
+    // Prefer JS submit to receive JSON and redirect without full page reload
+    const form = document.getElementById('login');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const body = { user: f.get('user'), pass: f.get('pass') };
+      const res = await fetch('/ai/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (res.ok) {
+        window.location.href = '/ai/';
+      } else {
+        const t = await res.text();
+        const p = document.createElement('p'); p.className='error'; p.textContent = t || 'Login failed';
+        form.appendChild(p);
+      }
+    });
+  </script>
+</body>
+</html>`;
+    res.setHeader('Content-Type', 'text/html');
+    return res.send(html);
+  });
+
+  // Login POST: accept JSON or form data
+  app.post('/ai/login', (req, res) => {
+    if (!ADMIN_CONFIGURED) return res.status(503).send('Admin not configured');
+    const user = req.body.user || req.body.username || req.body.email;
+    const pass = req.body.pass || req.body.password;
+    if (!user || !pass) return res.status(400).send('Missing credentials');
+    if (user === ADMIN_USER && pass === ADMIN_PASS) {
+      const token = Buffer.from(`${user}:${pass}`).toString('base64');
+      // Set cookie for 30 days with SameSite for better compatibility
+      res.setHeader('Set-Cookie', `ai_auth=${token}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax`);
+      // If request expects HTML, redirect
+      const accept = req.headers.accept || '';
+      if (accept.includes('text/html')) return res.redirect('/ai/');
+      return res.json({ success: true });
+    }
+    return res.status(401).send('Invalid credentials');
+  });
+
+  // Middleware guarding /ai* — allow if cookie or Basic header present, otherwise redirect to login (for GET) or 401
+ 
+app.use('/ai', (req, res, next) => {
+  // 1. ALLOW the login page and the login POST action to pass through without auth
+  if (req.path === '/login' || req.path === '/ai/login') return next(); 
+
+  // 2. Check if already authenticated
+  if (isAdminAuthed(req)) return next();
+
+  // 3. Otherwise, redirect to login
+  if (req.method === 'GET') return res.redirect('/ai/login');
+  
+});
+
+  // Also accept the camelCase path `/blogWebsite` and redirect it to `/blog_website` (public)
+  app.get('/blogWebsite*', (req, res) => {
+    const rest = req.path.replace(/^\/blogWebsite/, '');
+    return res.redirect('/blog_website' + rest);
+  });
+
+  // Redirect root to public blog section for simplicity
+  app.get('/', (req, res) => res.redirect('/blog_website'));
+
+  /**
+   * API: GENERATE BLOG (server-side)
+   * Accepts { topic, style } and runs the full generation pipeline using server-side credentials.
+   * Falls back to dummy data if API fails or if not authenticated.
+   */
+app.post('/api/generate', async (req, res) => {
+  const { topic, style } = req.body;
+  if (!topic) return res.status(400).json({ error: 'Missing topic' });
+  
+  let seo;
+  let content;
+  let imageUrl;
+  
+  // Flag to check if we can actually use the AI
+  const canUseAI = isAdminAuthed(req) && process.env.GEMINI_API_KEY;
+
+  try {
+    if (canUseAI) {
+      seo = await generateSEOInsights(topic);
+    } else {
+      seo = generateSEOFallback(topic);
+    }
+  } catch (err) {
+    seo = generateSEOFallback(topic);
+  }
+
+  try {
+    if (canUseAI) {
+      content = await generateBlogContent(topic, seo);
+    } else {
+      content = generateContentFallback(topic, seo);
+    }
+  } catch (err) {
+    content = generateContentFallback(topic, seo);
+  }
+
+  try {
+    if (canUseAI) {
+      imageUrl = await generateBlogImage(topic, content.title, style);
+    } else {
+      imageUrl = generateImageFallback(topic);
+    }
+  } catch (err) {
+    imageUrl = generateImageFallback(topic);
+  }
+
+  return res.json({ ...content, imageUrl });
+});
+
+  /**
+   * API: GENERATE IMAGE (server-side)
+   * Regenerates an image for an existing blog without touching text content.
+   * Falls back to placeholder if API fails or if not authenticated.
+   */
+  app.post('/api/generate-image',async (req, res) => {
+    const { topic, title, style } = req.body;
+    if (!title || !topic) return res.status(400).json({ error: 'Missing title or topic' });
+    try {
+      if (isAdminAuthed(req)) {
+        const imageUrl = await generateBlogImage(topic, title, style || 'photographic');
+        return res.json({ imageUrl });
+      } else {
+        console.warn('Not authenticated, using image fallback');
+        const imageUrl = generateImageFallback(topic);
+        return res.json({ imageUrl });
+      }
+    } catch (err: any) {
+      console.warn('Image generation failed, using fallback:', err?.message);
+      const imageUrl = generateImageFallback(topic);
+      return res.json({ imageUrl });
+    }
+  });
+
+  /**
+   * API: UPLOAD BLOG
+   * Saves a generated blog post to the MySQL database.
+   */
+  app.post("/api/blogs/upload", async (req, res) => {
+  if (!isAdminAuthed(req)) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+    const { topic, content, seoData, imageUrl, category, sources } = req.body;
+    try {
+      const id = await insertBlog({
+        topic,
+        content,
+        seo_data: JSON.stringify(seoData),
+        image_url: imageUrl,
+        category: category,
+        sources_json: sources ? JSON.stringify(sources) : null,
+      });
+      res.json({ success: true, id });
+    } catch (error) {
+      console.error("Upload error:", error);
+      res.status(500).json({ error: "Failed to upload blog" });
+    }
+  });
+
+  // API: CREATE SCHEDULE
+  app.post('/api/schedules', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const { topic, content, seoData, imageUrl, category, scheduledFor, sources } = req.body;
+    if (!topic || !content || !seoData || !scheduledFor) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+    try {
+      const id = await insertSchedule({
+        topic,
+        content,
+        seo_data: JSON.stringify(seoData),
+        image_url: imageUrl,
+        category,
+        sources_json: sources ? JSON.stringify(sources) : null,
+        scheduled_for: scheduledFor,
+        status: 'scheduled',
+      });
+      return res.json({ success: true, id });
+    } catch (error) {
+      console.error('Schedule create error:', error);
+      return res.status(500).json({ error: 'Failed to create schedule' });
+    }
+  });
+
+  // API: LIST SCHEDULES
+  app.get('/api/schedules', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      await publishDueSchedules();
+      const schedules = await getAllSchedules();
+      return res.json(schedules);
+    } catch (error) {
+      console.error('Schedule list error:', error);
+      return res.status(500).json({ error: 'Failed to fetch schedules' });
+    }
+  });
+
+  // API: UPDATE SCHEDULE
+  app.put('/api/schedules/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const id = Number(req.params.id);
+    if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+    const { topic, content, seoData, imageUrl, category, scheduledFor, status, sources } = req.body;
+    try {
+      const updated = await updateScheduleById(id, {
+        topic,
+        content,
+        seo_data: seoData ? JSON.stringify(seoData) : undefined,
+        image_url: imageUrl,
+        category,
+        sources_json: sources ? JSON.stringify(sources) : undefined,
+        scheduled_for: scheduledFor,
+        status,
+      });
+      if (!updated) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('Schedule update error:', error);
+      return res.status(500).json({ error: 'Failed to update schedule' });
+    }
+  });
+
+  // API: DELETE SCHEDULE
+  app.delete('/api/schedules/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const id = Number(req.params.id);
+    if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+    try {
+      const deleted = await deleteScheduleById(id);
+      if (!deleted) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('Schedule delete error:', error);
+      return res.status(500).json({ error: 'Failed to delete schedule' });
+    }
+  });
+
+  /**
+   * API: GET BLOGS
+   * Retrieves all saved blogs from the database.
+   */
+  app.get("/api/blogs", async (req, res) => {
+    try {
+      await publishDueSchedules();
+      const blogs = await getAllBlogs();
+      res.json(blogs);
+    } catch (error) {
+      console.error('Failed to read blogs:', error);
+      res.status(500).json({ error: 'Failed to read blogs' });
+    }
+  });
+
+  // API: GET SINGLE BLOG
+  app.get('/api/blogs/:id', async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const blog = await getBlogById(id);
+      if (!blog) return res.status(404).json({ error: 'Not found' });
+      res.json(blog);
+    } catch (error) {
+      console.error('Failed to read blog:', error);
+      res.status(500).json({ error: 'Failed to read blog' });
+    }
+  });
+
+  // API: DELETE BLOG
+  app.delete('/api/blogs/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const deleted = await deleteBlogById(id);
+      if (!deleted) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('Failed to delete blog:', error);
+      return res.status(500).json({ error: 'Failed to delete blog' });
+    }
+  });
+
+  // API: UPDATE BLOG
+  app.put('/api/blogs/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const { topic, content, seoData, imageUrl, category, sources } = req.body;
+      if (!topic || !content || !seoData) {
+        return res.status(400).json({ error: 'Missing required fields' });
+      }
+      const updated = await updateBlogById(id, {
+        topic,
+        content,
+        seo_data: JSON.stringify(seoData),
+        image_url: imageUrl,
+        category,
+        sources_json: sources ? JSON.stringify(sources) : null,
+      });
+      if (!updated) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('Failed to update blog:', error);
+      return res.status(500).json({ error: 'Failed to update blog' });
+    }
+  });
+
+  // API: LIKE BLOG
+  app.post('/api/blogs/:id/like', async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const likes = await incrementBlogLikes(id, 1);
+      if (likes === null) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true, likes });
+    } catch (error) {
+      console.error('Failed to like blog:', error);
+      return res.status(500).json({ error: 'Failed to like blog' });
+    }
+  });
+
+  // API: UNLIKE BLOG
+  app.post('/api/blogs/:id/unlike', async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const likes = await incrementBlogLikes(id, -1);
+      if (likes === null) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true, likes });
+    } catch (error) {
+      console.error('Failed to unlike blog:', error);
+      return res.status(500).json({ error: 'Failed to unlike blog' });
+    }
+  });
+
+  /**
+   * VITE INTEGRATION
+   * In development, we use Vite's middleware to support Hot Module Replacement (HMR).
+   * In production, we serve the static files from the 'dist' directory.
+   */
+  if (process.env.NODE_ENV !== "production") {
+    // Development mode: Use Vite dev server
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+    // In dev mode Vite serves index.html for SPA routes. We want /ai protected (middleware above) and /blog_website public.
+  } else {
+    // Production mode: Serve built assets
+    // Ensure you run 'npm run build' before starting in production.
+    const distPath = path.resolve(__dirname, "dist");
+    app.use(express.static(distPath));
+
+    // Serve admin UI at /ai* but require auth
+    app.get('/ai*',  async (req, res) => {
+  if (!isAdminAuthed(req)) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+
+    // Public blog UI at /blog_website*
+    app.get('/blog_website*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+
+    // Fallback: redirect to public blog
+    app.get('*', (req, res) => {
+      res.redirect('/blog_website');
+    });
+  }
+
+  // Start the server on the specified port.
+  // Using 0.0.0.0 ensures it's accessible within containers and local networks.
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`To run locally with Laravel Herd or Node:`);
+    console.log(`1. Ensure Node.js is installed.`);
+    console.log(`2. Run 'npm install' to install dependencies.`);
+    console.log(`3. Run 'npm run dev' to start the application.`);
+  });
+}
+
+startServer();
+console.log("GEMINI_API_KEY loaded:", !!process.env.GEMINI_API_KEY);
