@@ -266,7 +266,7 @@ export default function App() {
         throw new Error(errText || 'Generation failed');
       }
       const blogContent = await res.json();
-      setBlog(blogContent as BlogPost);
+      setBlog(normalizeGeneratedBlog(blogContent));
       setStep('final');
     } catch (error) {
       console.error('Generation failed:', error);
@@ -497,6 +497,115 @@ export default function App() {
   };
 
   const emptySeo: SEOData = { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
+
+  const extractJsonCandidate = (text: string) => {
+    if (!text) return '';
+    if (text.includes('```')) {
+      const parts = text.split('```');
+      if (parts.length >= 3) {
+        const fenced = parts[1];
+        const cleaned = fenced.replace(/^json/i, '').trim();
+        if (cleaned) return cleaned;
+      }
+    }
+    return text;
+  };
+
+  const tryParseJson = (text: string) => {
+    const candidate = extractJsonCandidate(text).trim();
+    if (!candidate) return null;
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      const first = candidate.indexOf('{');
+      const last = candidate.lastIndexOf('}');
+      if (first !== -1 && last !== -1 && last > first) {
+        try {
+          return JSON.parse(candidate.slice(first, last + 1));
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+  };
+
+  const convertHtmlToMarkdown = (input: string) => {
+    if (!input) return input;
+    if (!/[<][a-z][\s\S]*>/i.test(input)) return input;
+    let text = input;
+    text = text.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, '\n# $1\n');
+    text = text.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, '\n## $1\n');
+    text = text.replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, '\n### $1\n');
+    text = text.replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, '\n\n$1\n');
+    text = text.replace(/<br\s*\/?>/gi, '\n');
+    text = text.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, '\n- $1');
+    text = text.replace(/<\/?ul[^>]*>/gi, '\n');
+    text = text.replace(/<\/?ol[^>]*>/gi, '\n');
+    text = text.replace(/<\/?strong[^>]*>/gi, '**');
+    text = text.replace(/<\/?em[^>]*>/gi, '*');
+    text = text.replace(/&nbsp;/gi, ' ');
+    text = text.replace(/&amp;/gi, '&');
+    text = text.replace(/&lt;/gi, '<');
+    text = text.replace(/&gt;/gi, '>');
+    text = text.replace(/<[^>]+>/g, '');
+    return text.replace(/\n{3,}/g, '\n\n').trim();
+  };
+
+  const extractMarkdownTitle = (content: string, fallback: string) => {
+    if (!content) return { title: fallback, content: '' };
+    const lines = content.split(/\r?\n/);
+    let title = '';
+    let titleLineIndex = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      if (line.startsWith('# ')) {
+        title = line.replace(/^#\s+/, '').trim();
+        titleLineIndex = i;
+        break;
+      }
+      const headingMatch = line.match(/^(?:Title|Heading)\s*:\s*(.+)$/i);
+      if (headingMatch) {
+        title = headingMatch[1].trim();
+        titleLineIndex = i;
+        break;
+      }
+      break;
+    }
+    const remaining = lines.filter((_, idx) => idx !== titleLineIndex).join('\n').trim();
+    return { title: title || fallback, content: remaining };
+  };
+
+  const normalizeGeneratedBlog = (raw: any): BlogPost => {
+    let candidate = raw;
+    if (typeof candidate === 'string') {
+      const parsed = tryParseJson(candidate);
+      if (parsed) candidate = parsed;
+      else candidate = { title: topic || 'Untitled post', content: candidate, excerpt: candidate, seo: emptySeo };
+    }
+
+    if (candidate?.content && typeof candidate.content === 'string') {
+      const parsedInner = tryParseJson(candidate.content);
+      if (parsedInner && typeof parsedInner === 'object' && parsedInner.content) {
+        candidate = { ...candidate, ...parsedInner };
+      }
+    }
+
+    let content = convertHtmlToMarkdown(String(candidate?.content || ''));
+    const titleBlock = extractMarkdownTitle(content, String(candidate?.title || topic || 'Untitled post'));
+    content = titleBlock.content || content;
+    const excerpt = String(candidate?.excerpt || '').trim() || content.split(/\s+/).slice(0, 28).join(' ');
+
+    return {
+      title: titleBlock.title,
+      content,
+      excerpt,
+      seo: candidate?.seo || emptySeo,
+      imageUrl: candidate?.imageUrl,
+      sources: candidate?.sources,
+    };
+  };
 
   const normalizeSchedule = (row: any): ScheduleEntry => {
     let parsedSeo = emptySeo;

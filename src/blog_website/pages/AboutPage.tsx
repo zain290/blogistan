@@ -130,7 +130,7 @@ export default function AboutPage({}: AboutPageProps) {
             width: '100%',
             aspectRatio: isMobile ? '4/3' : 'auto',
             height: isMobile ? 250 : 460,
-            background: 'url("/images/AI_blog.png") center/cover',
+            background: 'url("/images/about_image.png") center/cover',
           }}
         />
 
@@ -177,7 +177,7 @@ export default function AboutPage({}: AboutPageProps) {
             }}
           >
             <h2 style={{ fontSize: isMobile ? 36 : 64, fontWeight: 700, margin: 0, color: theme.white }}>
-              <Counter from={3} to={8} />+
+              <Counter from={0} to={3} />+
             </h2>
             <p style={{ margin: 0, fontSize: isMobile ? 13 : 16, fontWeight: 500, opacity: 0.9, marginTop: 8, color: theme.white }}>
               Years of Experience

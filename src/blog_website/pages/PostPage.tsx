@@ -77,6 +77,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   useEffect(() => {
     let mounted = true;
     setLoading(true);
+    setShowFullContent(false);
 
     const fetchPostData = async () => {
       try {
@@ -152,8 +153,10 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const getPreviewContent = (content?: string) => {
     if (!content) return '';
     const parts = content.split(/\n\s*\n+/);
-    if (parts.length <= 2) return content;
-    return parts.slice(0, 2).join('\n\n');
+    if (parts.length > 2) return parts.slice(0, 2).join('\n\n');
+    const words = content.split(/\s+/);
+    if (words.length <= 120) return content;
+    return words.slice(0, 120).join(' ') + '...';
   };
 
   const featured = allBlogs.slice(0, 3);
@@ -417,7 +420,9 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                 <div style={{ marginBottom: 12, maxWidth: '100%', overflowWrap: 'break-word', wordBreak: 'break-word' }}>
                   <Markdown
                     components={{
+                      h1: ({ ...props }) => <h2 style={{ fontSize: isMobile ? 22 : 30, fontWeight: 700, marginTop: 32, marginBottom: 18, color: theme.text, letterSpacing: '-0.02em', maxWidth: '100%' }} {...props} />,
                       h2: ({ ...props }) => <h2 style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700, marginTop: 48, marginBottom: 20, color: theme.text, letterSpacing: '-0.03em', maxWidth: '100%' }} {...props} />,
+                      h3: ({ ...props }) => <h3 style={{ fontSize: isMobile ? 18 : 24, fontWeight: 700, marginTop: 32, marginBottom: 16, color: theme.text, letterSpacing: '-0.02em', maxWidth: '100%' }} {...props} />,
                       p: ({ ...props }) => <p style={{ fontSize: isMobile ? 14 : 16, lineHeight: 1.75, marginBottom: 22, color: theme.muted, fontFamily: "'Inter', sans-serif", wordBreak: 'break-word', overflowWrap: 'break-word', hyphens: 'auto' }} {...props} />,
                       a: ({ ...props }) => <a style={{ color: '#0066cc', textDecoration: 'underline', fontWeight: 500, wordBreak: 'break-all' }} target="_blank" rel="noopener noreferrer" {...props} />,
                       li: ({ ...props }) => <li style={{ marginBottom: 12, fontSize: 17, color: theme.muted, lineHeight: 1.6, wordBreak: 'break-word' }} {...props} />

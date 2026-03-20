@@ -147,7 +147,7 @@ function coerceSEOFromText(text: string, topic: string): SEOData {
 }
 
 function coerceBlogFromText(text: string, topic: string, seo: SEOData): BlogPost {
-  const cleaned = text.replace(/```[\s\S]*?```/g, "").trim();
+  const cleaned = convertHtmlToMarkdown(text.replace(/```[\s\S]*?```/g, "").trim());
   const firstSentence = cleaned.split(/[\.\n]/)[0]?.trim();
   const title = firstSentence && firstSentence.length > 8 ? firstSentence.slice(0, 120) : `${topic}: Insights for 2026`;
   const excerpt = cleaned.split(/\s+/).slice(0, 24).join(" ");
@@ -186,6 +186,57 @@ function stripSourceSection(content: string): { cleaned: string; sources: string
   const sources = extractUrlsFromText(sourcesText);
   const cleaned = content.slice(0, match.index).trim();
   return { cleaned, sources };
+}
+
+function convertHtmlToMarkdown(input: string): string {
+  if (!input) return input;
+  if (!/[<][a-z][\s\S]*>/i.test(input)) return input;
+  let text = input;
+  text = text.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, "\n# $1\n");
+  text = text.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, "\n## $1\n");
+  text = text.replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, "\n### $1\n");
+  text = text.replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, "\n\n$1\n");
+  text = text.replace(/<br\s*\/?>/gi, "\n");
+  text = text.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, "\n- $1");
+  text = text.replace(/<\/?ul[^>]*>/gi, "\n");
+  text = text.replace(/<\/?ol[^>]*>/gi, "\n");
+  text = text.replace(/<\/?strong[^>]*>/gi, "**");
+  text = text.replace(/<\/?em[^>]*>/gi, "*");
+  text = text.replace(/&nbsp;/gi, " ");
+  text = text.replace(/&amp;/gi, "&");
+  text = text.replace(/&lt;/gi, "<");
+  text = text.replace(/&gt;/gi, ">");
+  text = text.replace(/<[^>]+>/g, "");
+  return text.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function extractMarkdownTitle(content: string, topic: string): { title: string; content: string } {
+  if (!content) return { title: `${topic}: Insights for 2026`, content: "" };
+  const lines = content.split(/\r?\n/);
+  let title = "";
+  let titleLineIndex = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (line.startsWith("# ")) {
+      title = line.replace(/^#\s+/, "").trim();
+      titleLineIndex = i;
+      break;
+    }
+    const headingMatch = line.match(/^(?:Title|Heading)\s*:\s*(.+)$/i);
+    if (headingMatch) {
+      title = headingMatch[1].trim();
+      titleLineIndex = i;
+      break;
+    }
+    break;
+  }
+
+  if (!title) title = `${topic}: Insights for 2026`;
+
+  const remaining = lines.filter((_, idx) => idx !== titleLineIndex).join("\n").trim();
+  return { title, content: remaining };
 }
 
 function parseStructuredTextSections(text: string): { heading?: string; description?: string; sources?: string[] } {
@@ -233,6 +284,8 @@ function normalizeBlogResponse(raw: any, topic: string, seo: SEOData): BlogPost 
     sources = normalizeSources([...(sources || []), ...stripped.sources]);
   }
 
+  content = convertHtmlToMarkdown(content);
+
   if (!title && content) {
     const firstSentence = content.split(/[\.\n]/)[0]?.trim();
     title = firstSentence && firstSentence.length > 8 ? firstSentence.slice(0, 120) : "";
@@ -256,6 +309,39 @@ function ensureKeywordsPresent(content: string, keywords: string[]): string {
   const missing = keywords.filter((kw) => !content.includes(kw));
   if (missing.length === 0) return content;
   return `${content}\n\n### SEO Keywords Used\n${missing.map((kw) => `- ${kw}`).join("\n")}`;
+}
+
+function countWords(text: string): number {
+  if (!text) return 0;
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+async function expandContentIfNeeded(content: string, topic: string, ai: AIClients | null, minWords: number): Promise<string> {
+  if (!ai?.groq) return content;
+  if (countWords(content) >= minWords) return content;
+
+  const expandPrompt = `You are expanding a draft blog post. 
+Expand the content to 700-850 words while preserving the structure and tone.
+Keep headings (H2/H3). Do not add a Source Citation section.
+Do not use JSON or code fences. Output markdown only.
+Topic: ${topic}
+Draft:
+${content}`;
+
+  try {
+    const result = await ai.groq.chat.completions.create({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system" as const, content: "You are a professional editor expanding a draft blog post to the target length without fluff." },
+        { role: "user" as const, content: expandPrompt },
+      ],
+    });
+    const text = result?.choices?.[0]?.message?.content ?? "";
+    const cleaned = convertHtmlToMarkdown(text.replace(/```[\s\S]*?```/g, "").trim());
+    return cleaned || content;
+  } catch {
+    return content;
+  }
 }
 
 function appendSourceCitation(content: string, sources: string[]): string {
@@ -477,7 +563,7 @@ do not write less than 1,000 words. this is a strict requirement to satisfy AdSe
 plus do not copy paste from existing sources. All content must be 100% original in phrasing and structure.
 you must write in your own words no matter what. Paraphrasing is not enough — you must fully re-synthesize the information into a new, original composition.
 
-Structure: Open with one H1 title. Divide the body using 
+Structure: Start with a concise lead paragraph. Divide the body using 
 H2 section headers and H3 subheaders where appropriate. 
 Never exceed three sentences per paragraph. Every 
 paragraph must deliver one complete, standalone idea.
@@ -544,15 +630,12 @@ Google's systems and must never be produced.`;
         Use real-time search to extract the latest 2026 data and context.
         SEO Strategy: ${seo.trendingKeywords.join(", ")}. 
         Search Intent: ${seo.searchVolumeInsights}.
-        TASK: Write 1000+ word blog post (10+ paragraphs). 100% original phrasing.
+        TASK: Write a 700-850 word blog post (10+ paragraphs). 100% original phrasing.
 
-Return ONLY valid JSON, NO markdown or text:
-{
-  "title": "${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026",
-  "content": "Full markdown content WITHOUT any Source Citation section",
-  "excerpt": "First 20-30 words summary",
-  "sources": ["https://...", "https://..."]  // 3-6 ACTUAL URLs from search, JSON array only
-}` },
+Return ONLY the blog content in markdown.
+Do NOT return JSON or code fences.
+Do NOT include a Source Citation section or link list.
+Ensure blank lines between paragraphs and H2/H3 headings.` },
       ],
     });
     console.log("[Groq][Content] Response received from Groq.");
@@ -565,7 +648,17 @@ Return ONLY valid JSON, NO markdown or text:
       blog = normalizeBlogResponse(parsed, topic, seo);
     } catch {
       console.warn(`[Groq][Content] JSON parsing failed. Coercing blog content from text output.`);
-      blog = normalizeBlogResponse({ content: text }, topic, seo);
+      const cleaned = convertHtmlToMarkdown((text || "").trim());
+      const stripped = stripSourceSection(cleaned);
+      const titleAndContent = extractMarkdownTitle(stripped.cleaned, topic);
+      const excerpt = titleAndContent.content.split(/\s+/).slice(0, 28).join(" ");
+      blog = {
+        title: titleAndContent.title || `${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026`,
+        content: titleAndContent.content || `We encountered a temporary formatting issue while generating content for ${topic}.`,
+        excerpt: excerpt || `A summary regarding ${topic}.`,
+        seo,
+        sources: normalizeSources(stripped.sources),
+      };
     }
     console.log(`[Groq][Content] JSON parsing successful. Title: "${blog?.title ?? "N/A"}"`);
     const sources = normalizeSources((blog as BlogPost).sources || []);
@@ -574,6 +667,8 @@ Return ONLY valid JSON, NO markdown or text:
       ...groundedSources,
     ]);
     let content = blog.content || "";
+    content = convertHtmlToMarkdown(content);
+    content = await expandContentIfNeeded(content, topic, ai, 700);
     content = ensureKeywordsPresent(content, exactKeywords);
     // NO source citation in content - handled by PostPage
     return { ...blog, title: blog.title || `${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026`, content, seo, sources: combinedSources };
