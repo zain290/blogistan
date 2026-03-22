@@ -334,7 +334,20 @@ useEffect(() => {
   }}
 >
   {/* LOGO SECTION */}
-  <div style={{ display: 'flex', alignItems: 'center', gap: isSmallScreen ? 8 : 12 }}>
+  <button
+    type="button"
+    onClick={() => { onNav?.({ name: 'home' }); scrollToTop(); setMenuOpen(false); }}
+    aria-label="Go to home"
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: isSmallScreen ? 8 : 12,
+      background: 'transparent',
+      border: 'none',
+      padding: 0,
+      cursor: 'pointer',
+    }}
+  >
     <img
       src="/images/favicon.png"
       alt="Blogistan logo"
@@ -348,7 +361,7 @@ useEffect(() => {
     <span style={{ fontSize: isSmallScreen ? 15 : 18, fontWeight: 800, letterSpacing: '-0.02em', color: theme.text, fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
       BLOGISTAN
     </span>
-  </div>
+  </button>
 
   {/* DESKTOP NAV (Only shows if NOT mobile) */}
   {!isMobile && (
