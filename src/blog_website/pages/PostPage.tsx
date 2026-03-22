@@ -432,23 +432,6 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                   </Markdown>
                 </div>
 
-                {showSourcesBlock && (
-                  <div style={{ marginTop: isMobile ? 18 : 26, padding: isMobile ? '16px' : '20px', background: theme.whiteAlt, borderRadius: 16, border: `1px solid ${theme.grayBorder}` }}>
-                    <h3 style={{ margin: 0, marginBottom: 10, fontSize: isMobile ? 16 : 18, fontWeight: 700, color: theme.text }}>
-                      Sources
-                    </h3>
-                    <ul style={{ margin: 0, paddingLeft: 18 }}>
-                      {postSources.map((url) => (
-                        <li key={url} style={{ marginBottom: 8, fontSize: isMobile ? 13 : 14, color: theme.muted, lineHeight: 1.6 }}>
-                          <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: '#0066cc', textDecoration: 'underline', wordBreak: 'break-all' }}>
-                            {url}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
                 {cleanedContent && cleanedContent !== previewContent && (
                   <div style={{ marginTop: 4 }}>
                     <button
@@ -466,6 +449,23 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                     >
                       {showFullContent ? 'Show less' : 'Read more'}
                     </button>
+                  </div>
+                )}
+
+                {showSourcesBlock && (
+                  <div style={{ marginTop: isMobile ? 18 : 26, padding: isMobile ? '16px' : '20px', background: theme.whiteAlt, borderRadius: 16, border: `1px solid ${theme.grayBorder}` }}>
+                    <h3 style={{ margin: 0, marginBottom: 10, fontSize: isMobile ? 16 : 18, fontWeight: 700, color: theme.text }}>
+                      Sources
+                    </h3>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {postSources.map((url) => (
+                        <li key={url} style={{ marginBottom: 8, fontSize: isMobile ? 13 : 14, color: theme.muted, lineHeight: 1.6 }}>
+                          <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: '#0066cc', textDecoration: 'underline', wordBreak: 'break-all' }}>
+                            {url}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
@@ -544,6 +544,22 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                   </motion.div>
                 )}
               </AnimatePresence>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: isMobile ? 12 : 16 }}>
+              {featured.map((_, i) => (
+                <div
+                  key={i}
+                  onClick={() => setActiveFeaturedIndex(i)}
+                  style={{
+                    width: i === activeFeaturedIndex ? (isMobile ? 16 : 24) : 8,
+                    height: 8,
+                    borderRadius: 4,
+                    background: i === activeFeaturedIndex ? theme.primary : theme.grayBorderDarker,
+                    cursor: 'pointer',
+                    transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
+                  }}
+                />
+              ))}
             </div>
           </div>
 
