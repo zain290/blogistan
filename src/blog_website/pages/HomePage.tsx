@@ -628,4 +628,3 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     </div>
   );
 }
-
