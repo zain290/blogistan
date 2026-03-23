@@ -217,7 +217,7 @@ app.use('/ai', (req, res, next) => {
    * Falls back to dummy data if API fails or if not authenticated.
    */
 app.post('/api/generate', async (req, res) => {
-  const { topic, style } = req.body;
+  const { topic, style, specialRequirements } = req.body;
   if (!topic) return res.status(400).json({ error: 'Missing topic' });
   
   let seo;
@@ -239,7 +239,7 @@ app.post('/api/generate', async (req, res) => {
 
   try {
     if (canUseAI) {
-      content = await generateBlogContent(topic, seo);
+      content = await generateBlogContent(topic, seo, specialRequirements);
     } else {
       content = generateContentFallback(topic, seo);
     }

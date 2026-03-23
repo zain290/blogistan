@@ -484,7 +484,11 @@ Return strictly in this JSON structure:
 /**
  * 2. Generates the actual blog content using the "Deep-Prose" engine.
  */
-export const generateBlogContent = async (topic: string, seo: SEOData): Promise<BlogPost> => {
+export const generateBlogContent = async (
+  topic: string,
+  seo: SEOData,
+  specialRequirements?: string
+): Promise<BlogPost> => {
   console.log(`[Groq][Content] Starting content generation for topic: "${topic}"`);
   const ai = getAI();
   if (!ai || !ai.groq || !ai.tavilyClient) {
@@ -493,6 +497,11 @@ export const generateBlogContent = async (topic: string, seo: SEOData): Promise<
   }
 
   try {
+    const trimmedRequirements =
+      typeof specialRequirements === 'string' ? specialRequirements.trim() : '';
+    const requirementsBlock = trimmedRequirements
+      ? `\n\n[Special Requirements]\n${trimmedRequirements}`
+      : '';
     const searchContext = await tavilySearch(topic, ai.tavilyClient);
     const groundedSources = await tavilySearchSources(topic, ai.tavilyClient);
     const exactKeywords = normalizeSources(seo.trendingKeywords);
@@ -507,7 +516,7 @@ Write in the first-person plural voice of zain and Hina's
 agency. Use phrases such as "We found," "In our agency," 
 "Our team discovered," and "Through our analysis" to 
 establish authentic Experience and Authoritativeness 
-signals throughout the content.
+signals but not more then 2-3 times in whole blog.
 
 [ADAPTIVE STRATEGY DETECTION]
 Before writing, analyze the topic and automatically detect 
@@ -630,7 +639,7 @@ Google's systems and must never be produced.`;
         Use real-time search to extract the latest 2026 data and context.
         SEO Strategy: ${seo.trendingKeywords.join(", ")}. 
         Search Intent: ${seo.searchVolumeInsights}.
-        TASK: Write a 700-850 word blog post (10+ paragraphs). 100% original phrasing.
+        TASK: Write a 700-850 word blog post (10+ paragraphs). 100% original phrasing.${requirementsBlock}
 
 Return ONLY the blog content in markdown.
 Do NOT return JSON or code fences.

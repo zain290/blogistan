@@ -171,6 +171,7 @@ export default function App() {
 
   // Manual blog creator state (separate from AI-generated blog state)
   const [manualTopic, setManualTopic] = useState('');
+  const [specialRequirements, setSpecialRequirements] = useState('');
   const [manualContent, setManualContent] = useState('');
   const [manualImageUrl, setManualImageUrl] = useState('');
   const [manualTrendingKeywords, setManualTrendingKeywords] = useState('');
@@ -213,6 +214,13 @@ export default function App() {
    */
   const fetchSavedBlogs = async () => {
     try {
+      const payload = {
+        topic,
+        style: selectedStyle,
+        ...(specialRequirements.trim()
+          ? { specialRequirements: specialRequirements.trim() }
+          : {}),
+      };
       const response = await fetch('/api/blogs');
       if (response.ok) {
         const data = await response.json();
@@ -255,11 +263,18 @@ export default function App() {
     setStep('seo');
 
     try {
+      const payload = {
+        topic,
+        style: selectedStyle,
+        ...(specialRequirements.trim()
+          ? { specialRequirements: specialRequirements.trim() }
+          : {}),
+      };
       const res = await fetch('/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
           credentials: 'include',   // 🔥 THIS IS IMPORTANT
-        body: JSON.stringify({ topic, style: selectedStyle }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const errText = await res.text();
@@ -1648,23 +1663,41 @@ const handleUpload = async () => {
                 </p>
               </div>
 
-              <div className="max-w-2xl mx-auto relative group">
-                <input 
-                  type="text"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="Enter a blog topic (e.g., The Future of Sustainable Living)"
-                  className="w-full px-8 py-6 bg-white border border-black/10 rounded-3xl text-xl focus:outline-none focus:ring-4 focus:ring-[#E8391D]/10 focus:border-[#E8391D] transition-all shadow-xl shadow-black/5"
-                  onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
-                />
-                <button 
-                  onClick={handleGenerate}
-                  disabled={!topic.trim() || loading}
-                  className="absolute right-3 top-3 bottom-3 px-8 bg-[#E8391D] text-white rounded-2xl font-semibold hover:brightness-95 transition-all disabled:opacity-50 flex items-center gap-2"
-                >
-                  {loading ? <Loader2 className="animate-spin" /> : <ArrowRight />}
-                  Generate
-                </button>
+              <div className="max-w-2xl mx-auto space-y-4">
+                <div className="relative group">
+                  <input 
+                    type="text"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    placeholder="Enter a blog topic (e.g., The Future of Sustainable Living)"
+                    className="w-full px-8 py-6 bg-white border border-black/10 rounded-3xl text-xl focus:outline-none focus:ring-4 focus:ring-[#E8391D]/10 focus:border-[#E8391D] transition-all shadow-xl shadow-black/5"
+                    onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
+                  />
+                  <button 
+                    onClick={handleGenerate}
+                    disabled={!topic.trim() || loading}
+                    className="absolute right-3 top-3 bottom-3 px-8 bg-[#E8391D] text-white rounded-2xl font-semibold hover:brightness-95 transition-all disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {loading ? <Loader2 className="animate-spin" /> : <ArrowRight />}
+                    Generate
+                  </button>
+                </div>
+
+                <div className="text-left space-y-2">
+                  <label className="text-sm font-semibold text-zinc-600">
+                    Special requirements (optional)
+                  </label>
+                  <textarea
+                    value={specialRequirements}
+                    onChange={(e) => setSpecialRequirements(e.target.value)}
+                    placeholder="Add any extra instructions for this blog (tone, structure, sections, exclusions, etc.)"
+                    rows={3}
+                    className="w-full px-6 py-4 bg-white border border-black/10 rounded-2xl text-sm focus:outline-none focus:ring-4 focus:ring-[#E8391D]/10 focus:border-[#E8391D] transition-all shadow-sm shadow-black/5"
+                  />
+                  <p className="text-xs text-zinc-400">
+                    These instructions will be appended to the generation prompt if provided.
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center justify-center gap-3">
