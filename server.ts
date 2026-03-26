@@ -23,7 +23,7 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
  * We use MySQL for the database.
  * This stores our generated blogs so they persist across sessions.
  */
-import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, DB_PATH } from './src/db';
+import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, DB_PATH } from './src/db';
 import { fileURLToPath } from "url";
 console.log('Using MySQL DB at:', DB_PATH);
 
@@ -281,6 +281,30 @@ app.post('/api/generate', async (req, res) => {
       console.warn('Image generation failed, using fallback:', err?.message);
       const imageUrl = generateImageFallback(topic);
       return res.json({ imageUrl });
+    }
+  });
+
+  // API: SUBMIT FEEDBACK (public)
+  app.post('/api/feedback', async (req, res) => {
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+    const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+
+    if (!message) return res.status(400).json({ error: 'Message is required' });
+    if (message.length > 2000) return res.status(400).json({ error: 'Message is too long' });
+    if (name.length > 120) return res.status(400).json({ error: 'Name is too long' });
+    if (email.length > 180) return res.status(400).json({ error: 'Email is too long' });
+
+    try {
+      const id = await insertFeedback({
+        name: name || null,
+        email: email || null,
+        message,
+      });
+      return res.json({ success: true, id });
+    } catch (error) {
+      console.error('Failed to save feedback:', error);
+      return res.status(500).json({ error: 'Failed to save feedback' });
     }
   });
 

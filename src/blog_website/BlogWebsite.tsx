@@ -7,6 +7,7 @@ import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
 import PrivacyPage from './pages/PrivacyPage';
 import DisclaimerPage from './pages/DisclaimerPage';
+import FeedbackPage from './pages/FeedbackPage';
 
 function parsePath(): Route {
   // 1. Get the path after /blog_website/
@@ -42,6 +43,7 @@ function parsePath(): Route {
   if (path === 'contact') return { name: 'contact' };
   if (path === 'privacy') return { name: 'privacy' };
   if (path === 'disclaimer') return { name: 'disclaimer' };
+  if (path === 'feedback') return { name: 'feedback' };
   
   return { name: 'home' };
 }
@@ -55,6 +57,7 @@ function navigateTo(route: Route) {
     case 'contact': url = `${base}/contact`; break;
     case 'privacy': url = `${base}/privacy`; break;
     case 'disclaimer': url = `${base}/disclaimer`; break;
+    case 'feedback': url = `${base}/feedback`; break;
     case 'all': {
       const query = route.category ? `?category=${encodeURIComponent(route.category.toLowerCase())}` : '';
       url = `${base}/all${query}`;
@@ -97,6 +100,8 @@ export default function BlogWebsite() {
         return <PrivacyPage />;
       case 'disclaimer':
         return <DisclaimerPage />;
+      case 'feedback':
+        return <FeedbackPage />;
       default:
         return (
           <HomePage 

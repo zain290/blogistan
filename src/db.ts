@@ -33,6 +33,13 @@ type ScheduleRow = {
   status?: 'scheduled' | 'published' | 'canceled';
   created_at?: string;
 };
+type FeedbackRow = {
+  id?: number;
+  name?: string | null;
+  email?: string | null;
+  message: string;
+  created_at?: string;
+};
 
 // Pool for MySQL connections
 let pool: mysql.Pool | null = null;
@@ -80,6 +87,16 @@ async function initDatabase() {
       likes INT NOT NULL DEFAULT 0,
       scheduled_for DATETIME NOT NULL,
       status ENUM('scheduled','published','canceled') NOT NULL DEFAULT 'scheduled',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS feedback_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name TEXT,
+      email TEXT,
+      message TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -236,6 +253,15 @@ export async function insertSchedule(row: ScheduleRow) {
   const [result] = await pool.execute<mysql.ResultSetHeader>(
     'INSERT INTO blog_schedules (topic, content, seo_data, image_url, category, sources_json, likes, scheduled_for, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.likes ?? 0, row.scheduled_for, row.status || 'scheduled']
+  );
+  return Number(result.insertId);
+}
+
+export async function insertFeedback(row: FeedbackRow) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    'INSERT INTO feedback_messages (name, email, message) VALUES (?, ?, ?)',
+    [row.name || null, row.email || null, row.message]
   );
   return Number(result.insertId);
 }

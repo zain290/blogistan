@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, createContext, useContext } from 'react';
+import React, { useState, useEffect, createContext, useContext } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaLinkedinIn, FaMapMarkerAlt, FaEnvelope, FaPhoneAlt } from 'react-icons/fa';
 
@@ -9,8 +9,9 @@ export type Route =
   | { name: 'about' }
   | { name: 'all'; category?: string }
   | { name: 'contact' }
-  | { name: 'privacy' }
-  | { name: 'disclaimer' };
+| { name: 'privacy' }
+  | { name: 'disclaimer' }
+  | { name: 'feedback' };
 
 export const lightTheme = {
   background: '#ffffff',
@@ -162,6 +163,7 @@ const navLinks: { label: string; route: Route }[] = [
 const footerCategories = ['Favourate', 'AI', 'Business', 'Crypto', 'News', 'Startups', 'Technology', 'Trends'];
 const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Privacy Policy', route: { name: 'privacy' } },
+  { label: 'Feedback', route: { name: 'feedback' } },
   { label: 'Disclaimer', route: { name: 'disclaimer' } },
 ];
 
@@ -237,8 +239,8 @@ useEffect(() => {
         transition: 'background 0.4s, color 0.4s',
       }}
     >
-      {/* â”€â”€ GLASSMORPHIC HEADER â”€â”€ */}
-      {/* â”€â”€ PREMIUM GLASS HEADER â”€â”€ */}
+      {/* ── GLASSMORPHIC HEADER ── */}
+      {/* ── PREMIUM GLASS HEADER ── */}
       <div
   style={{
     position: 'sticky',
@@ -419,7 +421,7 @@ useEffect(() => {
 </motion.header>
       </div>
 
-      {/* â”€â”€ MAIN CONTENT â”€â”€ */}
+      {/* ── MAIN CONTENT ── */}
       <div style={{ 
             width: '100%', 
             maxWidth: '1200px', 
@@ -440,7 +442,7 @@ useEffect(() => {
         </AnimatePresence>
       </div>
 
-     {/* â”€â”€ SIMPLIFIED MINIMAL FOOTER â”€â”€ */}
+     {/* ── SIMPLIFIED MINIMAL FOOTER ── */}
    <footer style={{ 
   background: theme.grayPill2, 
   borderTop: `1px solid ${theme.grayBorderAlt}`,
@@ -503,7 +505,7 @@ useEffect(() => {
     fontSize: 13
   }}>
     <span style={{ width: 4, height: 4, borderRadius: '50%', background: theme.primary }} />
-    Powered by Candy
+    Powered by Blogistan Ai
   </span>
 </p>
 
@@ -603,7 +605,7 @@ useEffect(() => {
       gap: isSmallScreen ? 16 : 0
     }}>
       <span style={{ color: theme.grayMuted, fontSize: 14, fontWeight: 500 }}>
-        © {new Date().getFullYear()} - Blogistan by IIT. All Rights Reserved.
+        � {new Date().getFullYear()} - Blogistan by IIT. All Rights Reserved.
       </span>
       <div style={{ display: 'flex', alignItems: 'center', gap: isSmallScreen ? 12 : 20, flexWrap: 'wrap' }}>
         {footerPolicies.map((item) => (
@@ -730,4 +732,5 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 }
 
 export default BlogLayout;
+
 

@@ -103,7 +103,6 @@ function LottieOverlay({ show, label }: LottieOverlayProps) {
 
 // Available image styles for regeneration
 const IMAGE_STYLES = [
-  { id: 'photographic', label: 'Photographic', description: 'Ultra-realistic cinematic photo' },
   { id: 'illustrative', label: 'Illustrative', description: 'Modern digital illustration' },
   { id: 'abstract', label: 'Abstract', description: 'Conceptual modern art' },
   { id: 'minimalist', label: 'Minimalist', description: 'Clean and elegant aesthetic' },
@@ -146,7 +145,7 @@ export default function App() {
   const [isEditing, setIsEditing] = useState(false); // Toggle for edit mode
   const [uploading, setUploading] = useState(false); // State for server upload
   const [uploadSuccess, setUploadSuccess] = useState(false); // Success feedback for upload
-  const [selectedStyle, setSelectedStyle] = useState('photographic'); // Current image style
+  const [selectedStyle, setSelectedStyle] = useState('illustrative'); // Current image style
   const [regeneratingImage, setRegeneratingImage] = useState(false); // Specific loading for image regeneration
   const [view, setView] = useState<'generator' | 'history' | 'manual'>('generator'); // Toggle between generator, manual editor, and saved blogs
   const [savedBlogs, setSavedBlogs] = useState<any[]>([]); // List of blogs from the DB
@@ -1164,7 +1163,7 @@ const handleUpload = async () => {
               <div className="w-8 h-8 bg-[#E8391D] rounded-full flex items-center justify-center text-white" style={{ boxShadow: '0 4px 10px rgba(232,57,29,0.2)' }}>
                 <span className="font-bold text-sm leading-none">C</span>
               </div>
-              <span className="font-bold text-lg tracking-tight">Candy</span>
+              <span className="font-bold text-lg tracking-tight">Blogistan Ai</span>
             </div>
             
             <nav className="hidden md:flex items-center gap-1 bg-zinc-100 p-1 rounded-xl">
@@ -1659,7 +1658,7 @@ const handleUpload = async () => {
                   <span className="text-[#E8391D] italic serif">viral blog post.</span>
                 </h1>
                 <p className="text-zinc-500 text-lg max-w-xl mx-auto">
-                  Humanized content, SEO-optimized keywords, and ultra-realistic Candy images. All in one place.
+                  Humanized content, SEO-optimized keywords, and ultra-realistic Blogistan Ai images. All in one place.
                 </p>
               </div>
 
@@ -1741,7 +1740,7 @@ const handleUpload = async () => {
               {[
                 { id: 'seo', icon: TrendingUp, label: 'SEO Insights' },
                 { id: 'content', icon: PenTool, label: 'Blog Text' },
-                { id: 'image', icon: ImageIcon, label: 'Candy Image' },
+                { id: 'image', icon: ImageIcon, label: 'Blogistan Ai Image' },
               ].map((s, i) => {
                 const isActive = step === s.id;
                 const isDone = i < ['seo', 'content', 'image'].indexOf(step);
@@ -1844,7 +1843,7 @@ const handleUpload = async () => {
                       {blog.title}
                     </h1>
                     <div className="flex items-center gap-4 text-zinc-400 text-sm">
-                      <span className="flex items-center gap-1"><span className="font-bold">C</span> Candy</span>
+                      <span className="flex items-center gap-1"><span className="font-bold">C</span> Blogistan Ai</span>
                       <span>•</span>
                       <span>{new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
                     </div>
@@ -1861,21 +1860,9 @@ const handleUpload = async () => {
               <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg space-y-4">
                 <div className="flex items-center gap-2 text-[#E8391D]">
                   <Palette size={20} />
-                  <h3 className="font-bold text-lg">Image Style</h3>
+                  <h3 className="font-bold text-lg">Image Tools</h3>
                 </div>
                 <div className="space-y-3">
-                  <select 
-                    value={selectedStyle}
-                    onChange={(e) => setSelectedStyle(e.target.value)}
-                    className="w-full px-4 py-2 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
-                  >
-                    {IMAGE_STYLES.map(style => (
-                      <option key={style.id} value={style.id}>{style.label}</option>
-                    ))}
-                  </select>
-                  <p className="text-[10px] text-zinc-400 px-1">
-                    {IMAGE_STYLES.find(s => s.id === selectedStyle)?.description}
-                  </p>
                   <button 
                     onClick={handleRegenerateImage}
                     disabled={regeneratingImage}
@@ -2442,10 +2429,10 @@ const handleUpload = async () => {
         <div className="max-w-5xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2 opacity-50">
             <PenTool size={18} />
-            <span className="font-bold">Candy</span>
+            <span className="font-bold">Blogistan Ai</span>
           </div>
           <p className="text-zinc-400 text-sm">
-            Powered by Candy. Built for the future of content.
+            Powered by Blogistan Ai. Built for the future of content.
           </p>
           <div className="flex gap-6 text-zinc-400 text-sm font-medium">
             <a href="#" className="hover:text-black transition-colors">Privacy</a>
@@ -2456,3 +2443,4 @@ const handleUpload = async () => {
     </div>
   );
 }
+

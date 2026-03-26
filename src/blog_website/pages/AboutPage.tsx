@@ -23,7 +23,7 @@ function Counter({ from, to, duration = 2 }: { from: number; to: number; duratio
 }
 
 const Text = [
-  { name: 'Candy', url: '' },
+  { name: 'Blogistan Ai', url: '' },
   { name: 'Fun', url: '' },
   { name: 'Blogs', url: '' },
   { name: 'Trends', url: '' },
@@ -35,9 +35,9 @@ const TESTIMONIALS = [
   {
     id: 1,
     text: "A Master Storyteller in Every Byte: Research-driven blogs on demand.",
-    author: "Candy",
+    author: "Blogistan Ai",
     role: "Ai Agent",
-    avatar: "/images/candy.jpg",
+    avatar: "/images/favicon.png",
     image: "/images/AI_blog.png"
   },
   {
@@ -204,7 +204,7 @@ export default function AboutPage({}: AboutPageProps) {
             <p style={{ fontSize: isMobile ? 15 : 18, color: theme.muted, lineHeight: 1.7, margin: 0, fontWeight: 400 }}>
 Born from a late-night brainstorming session between Zain and Hina, our agency bridges the gap between digital transformation and human creativity. We’ve evolved from a college dream into a professional hub dedicated to blending high-tech functionality with artistic soul.            </p>
             <p style={{ fontSize: isMobile ? 15 : 18, color: theme.muted, lineHeight: 1.7, margin: 0, fontWeight: 400 }}>
-We believe in the power of collaboration, using our AI agent Candy to draft insights and generate initial imagery. Every piece is then meticulously refined by our technical team to ensure every word and pixel meets our gold standard for quality and authenticity            </p>
+We believe in the power of collaboration, using our AI agent Blogistan Ai to draft insights and generate initial imagery. Every piece is then meticulously refined by our technical team to ensure every word and pixel meets our gold standard for quality and authenticity            </p>
           </div>
         </div>
       </div>
@@ -226,7 +226,7 @@ We believe in the power of collaboration, using our AI agent Candy to draft insi
 >
   <h4 style={{ color: theme.text, marginBottom: 8 }}>Our AI Transparency</h4>
   <p style={{ fontSize: 14, color: theme.muted, margin: 0 }}>
-    To bring you the most trending news at light speed, we partner with our AI agent, <strong>Candy</strong>. 
+    To bring you the most trending news at light speed, we partner with our AI agent, <strong>Blogistan Ai</strong>. 
     However, every line of code and every blog post is manually verified and refined by <strong>Zain</strong> 
     to ensure 100% accuracy and human perspective.
   </p>
@@ -489,3 +489,4 @@ We believe in the power of collaboration, using our AI agent Candy to draft insi
 //           </ul>
 //         </div>
 //       </div> */}
+
