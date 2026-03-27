@@ -30,8 +30,17 @@ export interface AllPostsPageProps {
 
 export default function AllPostsPage({ initialCategory, onPostClick }: AllPostsPageProps) {
   const BLOGS_BATCH_SIZE = 15;
+  const normalizeCategory = (value?: string | null) => {
+    const token = value?.trim().toUpperCase();
+    if (!token) return '';
+    if (token === 'AI') return 'HISTORICAL';
+    if (token === 'STARTUPS' || token === 'STARTUP') return 'EDUCATION';
+    if (token === 'CRYPTO') return 'SPORTS';
+    return token;
+  };
+
 const [blogs, setBlogs] = useState<BlogRow[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ? initialCategory.toUpperCase() : null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ? normalizeCategory(initialCategory) : null);
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [visibleCount, setVisibleCount] = useState(BLOGS_BATCH_SIZE);
   const [loading, setLoading] = useState(true);
@@ -54,15 +63,15 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
   const isMobile = viewportWidth < 768;
   const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
 
-  const categories = [
-    { label: 'FAVOURATE', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
-    { label: 'AI', icon: '\u2728', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
-    { label: 'BUSINESS', icon: '\uD83D\uDCBC', bg: theme.blueBg, border: theme.blueBorderAlt, color: '#64748B' },
-    { label: 'CRYPTO', icon: '\u00A9', bg: theme.greenPill, border: theme.greenBorder, color: theme.green },
-    { label: 'NEWS', icon: '\uD83D\uDCE2', bg: theme.bluePill, border: theme.blueBorder, color: theme.blue },
-    { label: 'STARTUPS', icon: '\uD83D\uDE80', bg: theme.pinkPill, border: theme.pinkBorder, color: theme.pink },
-    { label: 'TECHNOLOGY', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
+   const categories = [
     { label: 'TRENDS', icon: '\uD83D\uDD25', bg: theme.orangePill, border: theme.orangeBorder, color: theme.orange },
+    { label: 'FAVOURATE', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
+    { label: 'HISTORICAL', icon: '\uD83C\uDFDB', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
+    { label: 'BUSINESS', icon: '\uD83D\uDCBC', bg: theme.blueBg, border: theme.blueBorderAlt, color: '#64748B' },
+    { label: 'SPORTS', icon: '\uD83C\uDFC6', bg: theme.greenPill, border: theme.greenBorder, color: theme.green },
+    { label: 'NEWS', icon: '\uD83D\uDCE2', bg: theme.bluePill, border: theme.blueBorder, color: theme.blue },
+    { label: 'EDUCATION', icon: '\uD83C\uDF93', bg: theme.pinkPill, border: theme.pinkBorder, color: theme.pink },
+    { label: 'TECHNOLOGY', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
   ];
 
   useEffect(() => {
@@ -85,7 +94,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
   useEffect(() => {
     if (initialCategory) {
       setCategoryLoading(true);
-      setSelectedCategory(initialCategory.toUpperCase());
+      setSelectedCategory(normalizeCategory(initialCategory));
     }
   }, [initialCategory]);
 
@@ -137,7 +146,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
       const categoryTokens = b.category
         ? b.category
             .split(',')
-            .map((cat) => cat.trim().toUpperCase())
+            .map((cat) => normalizeCategory(cat))
             .filter(Boolean)
         : [];
       const excerpt = b.content ? b.content.split(/\s+/).slice(0, 20).join(' ') : '';
@@ -149,7 +158,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
     const categoryFiltered = selectedCategory?.toUpperCase() === 'FAVOURATE'
       ? [...preparedBlogs].sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0) || b.createdAtMs - a.createdAtMs)
       : selectedCategory
-        ? preparedBlogs.filter((b) => b.categoryTokens.includes(selectedCategory.toUpperCase()))
+        ? preparedBlogs.filter((b) => b.categoryTokens.includes(normalizeCategory(selectedCategory)))
         : preparedBlogs;
 
     if (!normalizedSearch) return categoryFiltered;
@@ -186,11 +195,11 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
   };
 
   return (
-    <div style={{ paddingTop: isMobile ? 20 : 40, paddingBottom: isMobile ? 40 : 80, paddingLeft: isMobile ? 16 : 0, paddingRight: isMobile ? 16 : 0 }}>
+    <div style={{ paddingTop: isMobile ? 20 : 20, paddingBottom: isMobile ? 10 : 20, paddingLeft: isMobile ? 16 : 0, paddingRight: isMobile ? 16 : 0 }}>
       <motion.section
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        style={{ textAlign: 'center', marginBottom: isMobile ? 40 : 80, padding: isMobile ? '20px 0' : '40px 0' }}
+        style={{ textAlign: 'center', marginBottom: isMobile ? 10 : 20, padding: isMobile ? '20px 0' : '20px 0' }}
       >
         <h1 style={{ fontSize: 'clamp(24px, 4vw, 54px)', fontWeight: 600, color: theme.text, maxWidth: isMobile ? '100%' : 900, margin: '0 auto 16px', letterSpacing: '-0.03em', padding: isMobile ? '0 10px' : '0' }}>
           <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of Technology, Business and Success.
@@ -294,7 +303,38 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
           </form>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'nowrap', justifyContent: isMobile ? 'flex-start' : 'center', gap: isMobile ? 8 : 12, paddingTop: isMobile ? 20 : 40, borderTop: `1px solid ${theme.navBorder}`, paddingLeft: isMobile ? 10 : 0, paddingRight: isMobile ? 10 : 0, overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+        <style>{`
+          .category-scroll::-webkit-scrollbar { display: none; }
+        `}</style>
+        <div
+                    className="category-scroll"
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'nowrap',
+                      // FIX 1: Remove justify-content: center. 
+                      // It breaks overflow-x and hides the first items on many browsers.
+                      justifyContent: 'flex-start', 
+                      gap: isMobile ? 8 : 12,
+                      paddingTop: isMobile ? 20 : 40,
+                      paddingBottom: 0, // Added for a bit of breathing room
+                      borderTop: `1px solid ${theme.navBorder}`,
+                      
+                      // FIX 2: Use padding to "center" the content visually 
+                      // while ensuring the scroll starts at 0.
+                      paddingLeft: isMobile ? 16 : 24,
+                      paddingRight: isMobile ? 16 : 24,
+                      scrollPaddingLeft: isMobile ? 16 : 24,
+                      scrollPaddingRight: isMobile ? 16 : 24,
+                      
+                      overflowX: 'auto',
+                      WebkitOverflowScrolling: 'touch',
+                      scrollbarWidth: 'none',
+                      msOverflowStyle: 'none',
+                      
+                      // FIX 3: Ensure the buttons don't shrink
+                      alignItems: 'center',
+                    }}
+                  >
                   <motion.button 
                     whileHover={{ scale: 1.05 }} 
                     onClick={() => {
@@ -344,7 +384,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: 'easeOut' }}
       >
-        <div ref={contentRef} style={{ marginBottom: isMobile ? 24 : 32 }}>
+        <div ref={contentRef} style={{ marginBottom: isMobile ? 12 : 20 }}>
           <AdPlaceholder height={isMobile ? 100 : 120} label="Listing Banner Ad" />
         </div>
 
@@ -385,7 +425,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                         }}
                       >
                         {b.category ? b.category.split(',').map((cat, index) => {
-                          const displayLabel = cat.trim().toUpperCase();
+                          const displayLabel = normalizeCategory(cat);
                           return (
                             <span
                               key={`${b.id}-${index}`}
@@ -467,7 +507,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                           }}
                         >
                           {b.category ? b.category.split(',').map((cat, index) => {
-                            const displayLabel = cat.trim().toUpperCase();
+                            const displayLabel = normalizeCategory(cat);
                             return (
                               <span
                                 key={`${b.id}-${index}`}

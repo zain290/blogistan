@@ -23,7 +23,7 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
  * We use MySQL for the database.
  * This stores our generated blogs so they persist across sessions.
  */
-import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, DB_PATH } from './src/db';
+import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, DB_PATH } from './src/db';
 import { fileURLToPath } from "url";
 console.log('Using MySQL DB at:', DB_PATH);
 
@@ -305,6 +305,20 @@ app.post('/api/generate', async (req, res) => {
     } catch (error) {
       console.error('Failed to save feedback:', error);
       return res.status(500).json({ error: 'Failed to save feedback' });
+    }
+  });
+
+  // API: GET FEEDBACK (admin)
+  app.get('/api/feedback', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const feedback = await getAllFeedback();
+      return res.json(feedback);
+    } catch (error) {
+      console.error('Failed to read feedback:', error);
+      return res.status(500).json({ error: 'Failed to read feedback' });
     }
   });
 

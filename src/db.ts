@@ -266,6 +266,14 @@ export async function insertFeedback(row: FeedbackRow) {
   return Number(result.insertId);
 }
 
+export async function getAllFeedback() {
+  const pool = getPool();
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    'SELECT * FROM feedback_messages ORDER BY created_at DESC'
+  );
+  return rows as FeedbackRow[];
+}
+
 export async function getAllSchedules() {
   const pool = getPool();
   const [rows] = await pool.execute<mysql.RowDataPacket[]>(

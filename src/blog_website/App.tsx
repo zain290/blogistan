@@ -160,7 +160,7 @@ const navLinks: { label: string; route: Route }[] = [
   { label: 'About', route: { name: 'about' } },
 ];
 
-const footerCategories = ['Favourate', 'AI', 'Business', 'Crypto', 'News', 'Startups', 'Technology', 'Trends'];
+const footerCategories = ['Trends', 'Favourate', 'Historical', 'Business', 'Sports', 'News', 'Education', 'Technology'];
 const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Privacy Policy', route: { name: 'privacy' } },
   { label: 'Feedback', route: { name: 'feedback' } },
@@ -538,7 +538,7 @@ useEffect(() => {
           {footerCategories.map(cat => (
             <motion.button
               key={cat}
-              whileHover={{ x: 5, color: theme.primary }}
+              whileHover={isSmallScreen ? undefined : { x: 5, color: theme.primary }}
                 onClick={() => {
                 onNav?.({ name: 'all', category: cat });
                 scrollToTop();

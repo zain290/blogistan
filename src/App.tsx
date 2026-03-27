@@ -109,7 +109,7 @@ const IMAGE_STYLES = [
 ];
 
 // Allowed categories for blog uploads
-const ALLOWED_CATEGORIES = ['AI', 'Business', 'Crypto', 'Digital', 'News', 'Startups', 'Technology', 'Trends'];
+const ALLOWED_CATEGORIES = ['Historical', 'Business', 'Sports', 'Digital', 'News', 'Education', 'Technology', 'Trends'];
 
 export default function App() {
   // Local types (do not import server-side types into client bundle)
@@ -137,6 +137,13 @@ export default function App() {
     status: 'scheduled' | 'published' | 'canceled';
     sources?: string[];
   }
+  interface FeedbackMessage {
+    id: number;
+    name?: string | null;
+    email?: string | null;
+    message: string;
+    created_at?: string;
+  }
   // --- STATE MANAGEMENT ---
   const [topic, setTopic] = useState(''); // User's input topic
   const [loading, setLoading] = useState(false); // Global loading state
@@ -147,11 +154,14 @@ export default function App() {
   const [uploadSuccess, setUploadSuccess] = useState(false); // Success feedback for upload
   const [selectedStyle, setSelectedStyle] = useState('illustrative'); // Current image style
   const [regeneratingImage, setRegeneratingImage] = useState(false); // Specific loading for image regeneration
-  const [view, setView] = useState<'generator' | 'history' | 'manual'>('generator'); // Toggle between generator, manual editor, and saved blogs
+  const [view, setView] = useState<'generator' | 'history' | 'manual' | 'feedback'>('generator'); // Toggle between generator, manual editor, saved blogs, and feedback
   const [savedBlogs, setSavedBlogs] = useState<any[]>([]); // List of blogs from the DB
   const [showCategoryModal, setShowCategoryModal] = useState(false); // Show/hide category input modal
   const [category, setCategory] = useState(''); // Category for the blog
   const [categoryError, setCategoryError] = useState(''); // Category validation error
+  const [feedbackMessages, setFeedbackMessages] = useState<FeedbackMessage[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
   const [showUploadOptionsModal, setShowUploadOptionsModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [scheduleTime, setScheduleTime] = useState('');
@@ -230,7 +240,26 @@ export default function App() {
     }
   };
 
-  const triggerNavigation = (nextView: 'generator' | 'history' | 'manual') => {
+  const fetchFeedbackMessages = async () => {
+    setFeedbackLoading(true);
+    setFeedbackError('');
+    try {
+      const response = await fetch('/api/feedback');
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(errText || 'Failed to fetch feedback');
+      }
+      const data = await response.json();
+      setFeedbackMessages(Array.isArray(data) ? data : []);
+    } catch (error: any) {
+      console.error('Failed to fetch feedback:', error);
+      setFeedbackError(error?.message || 'Failed to load feedback');
+    } finally {
+      setFeedbackLoading(false);
+    }
+  };
+
+  const triggerNavigation = (nextView: 'generator' | 'history' | 'manual' | 'feedback') => {
     if (view === nextView) {
       setIsMenuOpen(false);
       return;
@@ -484,6 +513,14 @@ export default function App() {
   };
 
   const formatScheduleLabel = (value: string) => {
+    const normalized = value.includes('T') ? value : value.replace(' ', 'T');
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return parsed.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  };
+
+  const formatFeedbackTimestamp = (value?: string) => {
+    if (!value) return 'Unknown date';
     const normalized = value.includes('T') ? value : value.replace(' ', 'T');
     const parsed = new Date(normalized);
     if (Number.isNaN(parsed.getTime())) return value;
@@ -1195,6 +1232,15 @@ const handleUpload = async () => {
                 Saved Blogs
               </button>
               <button 
+                onClick={() => { triggerNavigation('feedback'); fetchFeedbackMessages(); }}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
+                  view === 'feedback' ? "bg-white shadow-sm text-[#E8391D]" : "text-zinc-500 hover:text-zinc-800"
+                )}
+              >
+                Feedback
+              </button>
+              <button 
                 onClick={() => handleOpenScheduleQueue()}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
@@ -1229,6 +1275,7 @@ const handleUpload = async () => {
                       { key: 'generator', label: 'Generator', action: () => triggerNavigation('generator') },
                       { key: 'manual', label: 'Manual', action: () => triggerNavigation('manual') },
                       { key: 'history', label: 'Saved Blogs', action: () => { triggerNavigation('history'); fetchSavedBlogs(); } },
+                      { key: 'feedback', label: 'Feedback', action: () => { triggerNavigation('feedback'); fetchFeedbackMessages(); } },
                       { key: 'queue', label: 'Queue', action: () => handleOpenScheduleQueue() },
                     ].map((item) => (
                       <button
@@ -1350,7 +1397,82 @@ const handleUpload = async () => {
       </header>
 
       <main className="max-w-5xl mx-auto px-6 py-12">
-        {view === 'history' ? (
+        {view === 'feedback' ? (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="space-y-8"
+          >
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-3xl font-bold tracking-tight">Feedback Inbox</h2>
+                <p className="text-zinc-500">Review messages sent from the feedback form.</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold uppercase tracking-widest text-[#E8391D] bg-orange-50 px-3 py-1 rounded-full">
+                  {feedbackMessages.length} Total
+                </span>
+                <button
+                  onClick={fetchFeedbackMessages}
+                  className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
+                  title="Refresh"
+                >
+                  <RefreshCw size={20} className={cn("text-zinc-400", feedbackLoading && "animate-spin")} />
+                </button>
+              </div>
+            </div>
+
+            {feedbackLoading ? (
+              <div className="py-20 text-center border-2 border-dashed border-zinc-200 rounded-3xl bg-white">
+                <Loader2 size={36} className="mx-auto text-zinc-300 mb-3 animate-spin" />
+                <p className="text-zinc-400 font-medium">Loading feedback…</p>
+              </div>
+            ) : feedbackError ? (
+              <div className="py-16 text-center border-2 border-dashed border-red-200 rounded-3xl bg-red-50/40">
+                <p className="text-red-600 font-semibold">Unable to load feedback</p>
+                <p className="text-red-500 text-sm mt-2">{feedbackError}</p>
+                <button
+                  onClick={fetchFeedbackMessages}
+                  className="mt-4 px-4 py-2 bg-red-600 text-white rounded-full text-sm font-bold hover:brightness-95 transition-all"
+                >
+                  Try Again
+                </button>
+              </div>
+            ) : feedbackMessages.length === 0 ? (
+              <div className="py-20 text-center border-2 border-dashed border-zinc-200 rounded-3xl">
+                <FileText size={48} className="mx-auto text-zinc-200 mb-4" />
+                <p className="text-zinc-400 font-medium">No feedback messages yet.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {feedbackMessages.map((entry) => (
+                  <motion.div
+                    key={entry.id}
+                    whileHover={{ y: -4 }}
+                    className="bg-white border border-black/5 rounded-3xl p-6 shadow-sm hover:shadow-xl transition-all"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <div className="text-sm font-bold text-zinc-800">
+                          {entry.name?.trim() || 'Anonymous'}
+                        </div>
+                        {entry.email ? (
+                          <div className="text-xs text-zinc-500">{entry.email}</div>
+                        ) : (
+                          <div className="text-xs text-zinc-400">No email provided</div>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#E8391D] bg-orange-50 px-2 py-0.5 rounded">
+                        {formatFeedbackTimestamp(entry.created_at)}
+                      </span>
+                    </div>
+                    <p className="mt-4 text-sm text-zinc-600 whitespace-pre-wrap">{entry.message}</p>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        ) : view === 'history' ? (
           <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1526,7 +1648,7 @@ const handleUpload = async () => {
                       setManualCategory(e.target.value);
                       if (manualCategoryError) setManualCategoryError('');
                     }}
-                    placeholder="AI, Business, Technology"
+                    placeholder="Historical, Business, Technology"
                     required
                     className={cn(
                       "w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent",
@@ -1968,7 +2090,7 @@ const handleUpload = async () => {
                                 setEditingScheduleCategory(e.target.value);
                                 if (scheduleError) setScheduleError('');
                               }}
-                              placeholder="AI, Business, Technology"
+                              placeholder="Historical, Business, Technology"
                               required
                               className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
                             />
@@ -2110,7 +2232,7 @@ const handleUpload = async () => {
                               setEditingScheduleCategory(e.target.value);
                               if (scheduleError) setScheduleError('');
                             }}
-                            placeholder="AI, Business, Technology"
+                            placeholder="Historical, Business, Technology"
                             required
                             className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
                           />
@@ -2310,7 +2432,7 @@ const handleUpload = async () => {
                         setScheduleCategory(e.target.value);
                         if (scheduleError) setScheduleError('');
                       }}
-                      placeholder="AI, Business, Technology"
+                      placeholder="Historical, Business, Technology"
                       required
                       className={`w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent ${
                         scheduleError ? 'border-red-500 focus:ring-red-500/20' : 'border-black/10 focus:ring-[#E8391D]'
@@ -2382,7 +2504,7 @@ const handleUpload = async () => {
                         setCategory(e.target.value); 
                         if (categoryError) setCategoryError(''); 
                       }}
-                      placeholder="AI, Business, Technology"
+                      placeholder="Historical, Business, Technology"
                       required
                       className={`w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent ${
                         categoryError ? 'border-red-500 focus:ring-red-500/20' : 'border-black/10 focus:ring-[#E8391D]'
