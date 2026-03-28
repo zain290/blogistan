@@ -203,7 +203,7 @@ app.use('/ai', (req, res, next) => {
 });
 
   // Also accept the camelCase path `/blogWebsite` and redirect it to `/blog_website` (public)
-  app.get('/blogWebsite*', (req, res) => {
+  app.get(/^\/blogWebsite(\/.*)?$/, (req, res) => {
     const rest = req.path.replace(/^\/blogWebsite/, '');
     return res.redirect('/blog_website' + rest);
   });
@@ -555,7 +555,7 @@ app.post('/api/generate', async (req, res) => {
     app.use(express.static(distPath));
 
     // Serve admin UI at /ai* but require auth
-    app.get('/ai*',  async (req, res) => {
+    app.get(/^\/ai(\/.*)?$/, async (req, res) => {
   if (!isAdminAuthed(req)) {
     return res.status(401).json({ error: 'Authentication required' });
   }
@@ -563,12 +563,12 @@ app.post('/api/generate', async (req, res) => {
     });
 
     // Public blog UI at /blog_website*
-    app.get('/blog_website*', (req, res) => {
+    app.get(/^\/blog_website(\/.*)?$/, (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
 
     // Fallback: redirect to public blog
-    app.get('*', (req, res) => {
+    app.get(/.*/, (req, res) => {
       res.redirect('/blog_website');
     });
   }
