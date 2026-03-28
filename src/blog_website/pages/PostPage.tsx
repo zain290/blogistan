@@ -453,7 +453,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                 )}
 
                 {showSourcesBlock && (
-                  <div style={{ marginTop: isMobile ? 18 : 26, padding: isMobile ? '16px' : '20px', background: theme.whiteAlt, borderRadius: 16, border: `1px solid ${theme.grayBorder}` }}>
+                  <div style={{ marginTop: isMobile ? 18 : 26, padding: isMobile ? '16px' : '20px', background: theme.whiteAlt, borderRadius: 16 }}>
                     <h3 style={{ margin: 0, marginBottom: 10, fontSize: isMobile ? 16 : 18, fontWeight: 700, color: theme.text }}>
                       Sources
                     </h3>
@@ -511,7 +511,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
               </div>
             </div>
             <p style={{ fontSize: isMobile ? 14 : 15, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 16 : 24 }}>
-              I'm a   blogger exploring the intersection of technology, creativity, and culture.
+              I'm a   blogger exploring the intersection of TECH, creativity, and culture.
             </p>
             <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text }}>
               <FaLinkedinIn style={{ fontSize: '18px', cursor: 'pointer' }} />
@@ -690,6 +690,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
     </>
   );
 }
+
 
 
 

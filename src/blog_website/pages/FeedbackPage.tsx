@@ -2,7 +2,11 @@ import React, { useContext, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ThemeContext } from '../App';
 
-export default function FeedbackPage() {
+export interface FeedbackPageProps {
+  onSubmitted?: () => void;
+}
+
+export default function FeedbackPage({ onSubmitted }: FeedbackPageProps) {
   const { theme } = useContext(ThemeContext);
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [loading, setLoading] = useState(false);
@@ -57,6 +61,9 @@ export default function FeedbackPage() {
       }
       setSuccess(true);
       setForm({ name: '', email: '', message: '' });
+      if (onSubmitted) {
+        window.requestAnimationFrame(() => onSubmitted());
+      }
     } catch (err: any) {
       setError(err?.message || 'Something went wrong. Please try again.');
     } finally {

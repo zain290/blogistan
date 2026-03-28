@@ -33,7 +33,7 @@ export default function AllPostsPage({ initialCategory, onPostClick }: AllPostsP
   const normalizeCategory = (value?: string | null) => {
     const token = value?.trim().toUpperCase();
     if (!token) return '';
-    if (token === 'AI') return 'HISTORICAL';
+    if (token === 'AI') return 'HISTORY';
     if (token === 'STARTUPS' || token === 'STARTUP') return 'EDUCATION';
     if (token === 'CRYPTO') return 'SPORTS';
     return token;
@@ -66,12 +66,12 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
    const categories = [
     { label: 'TRENDS', icon: '\uD83D\uDD25', bg: theme.orangePill, border: theme.orangeBorder, color: theme.orange },
     { label: 'FAVOURATE', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
-    { label: 'HISTORICAL', icon: '\uD83C\uDFDB', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
+    { label: 'HISTORY', icon: '\uD83C\uDFDB', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
     { label: 'BUSINESS', icon: '\uD83D\uDCBC', bg: theme.blueBg, border: theme.blueBorderAlt, color: '#64748B' },
     { label: 'SPORTS', icon: '\uD83C\uDFC6', bg: theme.greenPill, border: theme.greenBorder, color: theme.green },
     { label: 'NEWS', icon: '\uD83D\uDCE2', bg: theme.bluePill, border: theme.blueBorder, color: theme.blue },
     { label: 'EDUCATION', icon: '\uD83C\uDF93', bg: theme.pinkPill, border: theme.pinkBorder, color: theme.pink },
-    { label: 'TECHNOLOGY', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
+    { label: 'TECH', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
   ];
 
   useEffect(() => {
@@ -202,7 +202,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
         style={{ textAlign: 'center', marginBottom: isMobile ? 10 : 20, padding: isMobile ? '20px 0' : '20px 0' }}
       >
         <h1 style={{ fontSize: 'clamp(24px, 4vw, 54px)', fontWeight: 600, color: theme.text, maxWidth: isMobile ? '100%' : 900, margin: '0 auto 16px', letterSpacing: '-0.03em', padding: isMobile ? '0 10px' : '0' }}>
-          <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of Technology, Business and Success.
+          <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of TECH, Business and Success.
         </h1>
 
         <div
@@ -601,3 +601,5 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
     </div>
   );
 }
+
+

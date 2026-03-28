@@ -548,7 +548,7 @@ responsible tone. Vocabulary complexity may scale to
 Flesch-Kincaid Grade 9-11 to honor the weight of 
 the subject.
 
-Neutral or Professional Topics — Technology, business, 
+Neutral or Professional Topics — TECH, business, 
 innovation: adopt a punchy, modern, professional tone. 
 Target Flesch-Kincaid Grade 7-9 for maximum readability 
 and engagement.
@@ -580,7 +580,7 @@ paragraph must deliver one complete, standalone idea.
 Outbound Authority Links: Naturally reference and cite 
 at least two high-authority external sources within 
 the content — prioritizing .gov, .edu, or major 
-peer-reviewed technology journals.
+peer-reviewed TECH journals.
 
 Scannable Formatting: Where data, steps, or comparisons 
 are presented, use bullet points or numbered lists. 
@@ -717,7 +717,7 @@ Preferred Visual Types:
 Data visualizations representing trends or statistics 
 relevant to the blog topic. Infographic-style 
 compositions that communicate one clear idea visually. 
-Behind-the-scenes technology art — workspaces, 
+Behind-the-scenes TECH art — workspaces, 
 processes, or tools rendered in a modern, 
 brand-authentic aesthetic.
 
@@ -781,5 +781,6 @@ export const generateImageFallback = (topic: string): string => {
   console.warn(`[Replicate][Image][Fallback] Returning fallback image for topic "${topic}".`);
   return `images/images.png`;
 };
+
 
 

@@ -48,9 +48,9 @@ export const lightTheme = {
   blueSoft: '#0EA5E9',
   blueBg: '#F0F7FF',
   blueBorderAlt: '#E0EEFF',
-  purple: '#A855F7',
-  purplePill: '#F8F0FF',
-  purpleBorder: '#F0E0FF',
+  purple: '#0F766E',
+  purplePill: '#E6FFFB',
+  purpleBorder: '#CCFBF1',
   green: '#22C55E',
   greenPill: '#F0FFF7',
   greenBorder: '#E0FFE0',
@@ -121,7 +121,7 @@ export const darkTheme = {
   blueSoft: '#0EA5E9',
   blueBg: '#383838',
   blueBorderAlt: '#383838',
-  purple: '#A855F7',
+  purple: '#5EEAD4',
   purplePill: '#383838',
   purpleBorder: '#383838',
   green: '#22C55E',
@@ -160,7 +160,7 @@ const navLinks: { label: string; route: Route }[] = [
   { label: 'About', route: { name: 'about' } },
 ];
 
-const footerCategories = ['Trends', 'Favourate', 'Historical', 'Business', 'Sports', 'News', 'Education', 'Technology'];
+const footerCategories = ['Trends', 'Favourate', 'HISTORY', 'Business', 'Sports', 'News', 'Education', 'TECH'];
 const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Privacy Policy', route: { name: 'privacy' } },
   { label: 'Feedback', route: { name: 'feedback' } },
@@ -732,6 +732,8 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 }
 
 export default BlogLayout;
+
+
 
 
 

@@ -45,7 +45,7 @@ export default function DisclaimerPage() {
       <motion.section variants={itemVariants} style={sectionStyle}>
         <h2 style={{ color: theme.text, fontSize: 24, fontWeight: 600, marginBottom: 12 }}>No Professional Advice</h2>
         <p>
-          The content on this platform is not a substitute for professional advice. Whether it pertains to technology, 
+          The content on this platform is not a substitute for professional advice. Whether it pertains to TECH, 
           creativity, or culture, the opinions expressed are based on personal experience. We encourage you to 
           consult with the appropriate professionals before taking any actions based upon such information. 
           The use or reliance of any information contained on this site is solely at your own risk.
@@ -90,4 +90,5 @@ export default function DisclaimerPage() {
     </motion.div>
   );
 }
+
 

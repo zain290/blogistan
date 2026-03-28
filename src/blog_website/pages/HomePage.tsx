@@ -37,7 +37,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
   const [loading, setLoading] = useState(true);
   const [activeFeaturedIndex, setActiveFeaturedIndex] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
-  const { theme } = useContext(ThemeContext);
+  const { theme, mode } = useContext(ThemeContext);
   
   // Responsive breakpoints
   const isMobile = viewportWidth < 768;
@@ -63,7 +63,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
   const normalizeCategory = (value?: string | null) => {
     const token = value?.trim().toUpperCase();
     if (!token) return '';
-    if (token === 'AI') return 'HISTORICAL';
+    if (token === 'AI') return 'HISTORY';
     if (token === 'STARTUPS' || token === 'STARTUP') return 'EDUCATION';
     if (token === 'CRYPTO') return 'SPORTS';
     return token;
@@ -72,12 +72,12 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     const categories = [
     { label: 'TRENDS', icon: '\uD83D\uDD25', bg: theme.orangePill, border: theme.orangeBorder, color: theme.orange },
     { label: 'FAVOURATE', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
-    { label: 'HISTORICAL', icon: '\uD83C\uDFDB', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
+    { label: 'HISTORY', icon: '\uD83C\uDFDB', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
     { label: 'BUSINESS', icon: '\uD83D\uDCBC', bg: theme.blueBg, border: theme.blueBorderAlt, color: '#64748B' },
     { label: 'SPORTS', icon: '\uD83C\uDFC6', bg: theme.greenPill, border: theme.greenBorder, color: theme.green },
     { label: 'NEWS', icon: '\uD83D\uDCE2', bg: theme.bluePill, border: theme.blueBorder, color: theme.blue },
     { label: 'EDUCATION', icon: '\uD83C\uDF93', bg: theme.pinkPill, border: theme.pinkBorder, color: theme.pink },
-    { label: 'TECHNOLOGY', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
+    { label: 'TECH', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
   ];
 
   useEffect(() => {
@@ -119,6 +119,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
 
 
   const fallbackImage = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop";
+  const latestOverlay = mode === 'dark' ? 'rgba(0,0,0,0.45)' : theme.blackAlphaStrong;
 
   const getImageSrc = (url?: string | null) => {
     if (!url) return fallbackImage;
@@ -180,7 +181,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
         style={{ textAlign: 'center', marginBottom: isMobile ? 10 : 20, padding: isMobile ? '20px 0' : '20px 0' }}
       >
         <h1 style={{ fontSize: 'clamp(24px, 4vw, 54px)', fontWeight: 600, color: theme.text, maxWidth: isMobile ? '100%' : 900, margin: '0 auto 16px', letterSpacing: '-0.03em', padding: isMobile ? '0 10px' : '0' }}>
-          <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of Technology, Business and Success.
+          <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of TECH, Business and Success.
         </h1>
         
         {/* HERO SECTION CATEGORIES */}
@@ -452,7 +453,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               </div>
             </div>
             <p style={{ fontSize: isMobile ? 14 : 15, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 16 : 24 }}>
-              I'm an  blogger exploring the intersection of technology, creativity, and culture.
+              I'm an  blogger exploring the intersection of TECH, creativity, and culture.
             </p>
             <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text }}>
               <FaLinkedinIn style={{ fontSize: '18px', cursor: 'pointer' }} />
@@ -477,7 +478,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                     onClick={() => onPostClick(latestPosts[activeFeaturedIndex].id)}
                     style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
                   >
-                    <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(to top, ${theme.blackAlphaStrong}, transparent)`, zIndex: 1 }} />
+                    <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(to top, ${latestOverlay}, transparent)`, zIndex: 1 }} />
                     <img 
                       src={getImageSrc(latestPosts[activeFeaturedIndex].image_url)} 
                       alt={latestPosts[activeFeaturedIndex].topic}
@@ -530,7 +531,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               </span>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0, padding: isMobile ? 20 : 30, background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, overflow: 'hidden' }}>
-                {['Favourate', 'Historical', 'Business', 'Sports', 'News', 'Education', 'Technology', 'Trends'].map((cat) => (
+                {['Favourate', 'HISTORY', 'Business', 'Sports', 'News', 'Education', 'TECH', 'Trends'].map((cat) => (
                   <motion.div
                     key={cat}
                     whileHover={{ x: 5 }}
@@ -678,3 +679,5 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     </div>
   );
 }
+
+

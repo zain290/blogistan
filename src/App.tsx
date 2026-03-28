@@ -109,7 +109,7 @@ const IMAGE_STYLES = [
 ];
 
 // Allowed categories for blog uploads
-const ALLOWED_CATEGORIES = ['Historical', 'Business', 'Sports', 'Digital', 'News', 'Education', 'Technology', 'Trends'];
+const ALLOWED_CATEGORIES = ['HISTORY', 'Business', 'Sports', 'Digital', 'News', 'Education', 'TECH', 'Trends'];
 
 export default function App() {
   // Local types (do not import server-side types into client bundle)
@@ -1648,7 +1648,7 @@ const handleUpload = async () => {
                       setManualCategory(e.target.value);
                       if (manualCategoryError) setManualCategoryError('');
                     }}
-                    placeholder="Historical, Business, Technology"
+                    placeholder="HISTORY, Business, TECH"
                     required
                     className={cn(
                       "w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent",
@@ -2090,7 +2090,7 @@ const handleUpload = async () => {
                                 setEditingScheduleCategory(e.target.value);
                                 if (scheduleError) setScheduleError('');
                               }}
-                              placeholder="Historical, Business, Technology"
+                              placeholder="HISTORY, Business, TECH"
                               required
                               className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
                             />
@@ -2232,7 +2232,7 @@ const handleUpload = async () => {
                               setEditingScheduleCategory(e.target.value);
                               if (scheduleError) setScheduleError('');
                             }}
-                            placeholder="Historical, Business, Technology"
+                            placeholder="HISTORY, Business, TECH"
                             required
                             className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E8391D]"
                           />
@@ -2432,7 +2432,7 @@ const handleUpload = async () => {
                         setScheduleCategory(e.target.value);
                         if (scheduleError) setScheduleError('');
                       }}
-                      placeholder="Historical, Business, Technology"
+                      placeholder="HISTORY, Business, TECH"
                       required
                       className={`w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent ${
                         scheduleError ? 'border-red-500 focus:ring-red-500/20' : 'border-black/10 focus:ring-[#E8391D]'
@@ -2504,7 +2504,7 @@ const handleUpload = async () => {
                         setCategory(e.target.value); 
                         if (categoryError) setCategoryError(''); 
                       }}
-                      placeholder="Historical, Business, Technology"
+                      placeholder="HISTORY, Business, TECH"
                       required
                       className={`w-full px-4 py-3 border rounded-xl transition-all focus:outline-none focus:ring-2 focus:border-transparent ${
                         categoryError ? 'border-red-500 focus:ring-red-500/20' : 'border-black/10 focus:ring-[#E8391D]'
@@ -2565,5 +2565,7 @@ const handleUpload = async () => {
     </div>
   );
 }
+
+
 
 

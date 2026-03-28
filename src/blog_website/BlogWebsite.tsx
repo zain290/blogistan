@@ -101,7 +101,7 @@ export default function BlogWebsite() {
       case 'disclaimer':
         return <DisclaimerPage />;
       case 'feedback':
-        return <FeedbackPage />;
+        return <FeedbackPage onSubmitted={() => navigateTo({ name: 'home' })} />;
       default:
         return (
           <HomePage 
