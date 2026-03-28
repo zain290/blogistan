@@ -181,7 +181,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
         style={{ textAlign: 'center', marginBottom: isMobile ? 10 : 20, padding: isMobile ? '20px 0' : '20px 0' }}
       >
         <h1 style={{ fontSize: 'clamp(24px, 4vw, 54px)', fontWeight: 600, color: theme.text, maxWidth: isMobile ? '100%' : 900, margin: '0 auto 16px', letterSpacing: '-0.03em', padding: isMobile ? '0 10px' : '0' }}>
-          <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of TECH, Business and Success.
+          <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of Technology, Business and Success.
         </h1>
         
         {/* HERO SECTION CATEGORIES */}
