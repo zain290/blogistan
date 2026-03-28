@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Markdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FileWarning } from 'lucide-react';
@@ -36,6 +36,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const [likeBurstKey, setLikeBurstKey] = useState(0);
   const [likeCount, setLikeCount] = useState(0);
   const [showFullContent, setShowFullContent] = useState(false);
+  const likeAudioRef = useRef<HTMLAudioElement | null>(null);
 
   // Responsive breakpoints
   const isMobile = viewportWidth < 768;
@@ -63,6 +64,24 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
     e.currentTarget.onerror = null;
     e.currentTarget.src = fallbackImage;
+  };
+
+  const playLikeSound = () => {
+    try {
+      if (!likeAudioRef.current) {
+        likeAudioRef.current = new Audio('/sounds/like-click.ogg');
+        likeAudioRef.current.volume = 0.35;
+      }
+      likeAudioRef.current.currentTime = 0;
+      const play = likeAudioRef.current.play();
+      if (play && typeof play.catch === 'function') {
+        play.catch(() => {
+          /* ignore autoplay restrictions */
+        });
+      }
+    } catch {
+      // No-op if audio is blocked or unavailable
+    }
   };
 
   const applyHardBreaksOutsideCode = (value: string) => {
@@ -286,6 +305,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                       aria-label="Like post"
                       onClick={async () => {
                         if (!liked) {
+                          playLikeSound();
                           try {
                             const res = await fetch(`/api/blogs/${post.id}/like`, { method: 'POST' });
                             if (res.ok) {
@@ -316,7 +336,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                         setLiked(false);
                       }}
                       whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
+                      whileTap={{ scale: 0.97 }}
                       style={{
                         position: 'relative',
                         display: 'flex',
@@ -339,7 +359,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                           initial={{ scale: 0.5, opacity: 0 }}
                           animate={{ scale: 1, opacity: 1 }}
                           exit={{ scale: 0.5, opacity: 0 }}
-                          transition={{ type: 'spring', stiffness: 260, damping: 22, mass: 0.7 }}
+                          transition={{ type: 'spring', stiffness: 360, damping: 26, mass: 0.6 }}
                         >
                           {liked ? <IoHeart size={22} /> : <IoHeartOutline size={22} />}
                         </motion.div>
@@ -350,7 +370,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                           key={likeBurstKey}
                           initial={{ opacity: 1 }}
                           animate={{ opacity: 0 }}
-                          transition={{ duration: 0.6, delay: 0.15, ease: 'easeOut' }}
+                          transition={{ duration: 0.45, delay: 0.05, ease: 'easeOut' }}
                           style={{ position: 'absolute', pointerEvents: 'none' }}
                         >
                           {[...Array(6)].map((_, i) => (
@@ -362,7 +382,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                                 y: Math.sin(i * 60 * Math.PI / 180) * 30,
                                 scale: 0,
                               }}
-                              transition={{ duration: 0.55, delay: i * 0.02, ease: 'easeOut' }}
+                              transition={{ duration: 0.4, delay: i * 0.015, ease: 'easeOut' }}
                               style={{
                                 position: 'absolute',
                                 width: 4,

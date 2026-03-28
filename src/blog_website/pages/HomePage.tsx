@@ -77,7 +77,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     { label: 'SPORTS', icon: '\uD83C\uDFC6', bg: theme.greenPill, border: theme.greenBorder, color: theme.green },
     { label: 'NEWS', icon: '\uD83D\uDCE2', bg: theme.bluePill, border: theme.blueBorder, color: theme.blue },
     { label: 'EDUCATION', icon: '\uD83C\uDF93', bg: theme.pinkPill, border: theme.pinkBorder, color: theme.pink },
-    { label: 'TECH', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
+    { label: 'Tech', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
   ];
 
   useEffect(() => {
@@ -453,7 +453,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               </div>
             </div>
             <p style={{ fontSize: isMobile ? 14 : 15, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 16 : 24 }}>
-              I'm an  blogger exploring the intersection of TECH, creativity, and culture.
+              I'm an  blogger exploring the intersection of Technology, creativity, and culture.
             </p>
             <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text }}>
               <FaLinkedinIn style={{ fontSize: '18px', cursor: 'pointer' }} />
@@ -487,7 +487,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                       onError={handleImageError}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                     />
-                    <div style={{ position: 'absolute', bottom: isMobile ? 20 : 40, left: isMobile ? 16 : 30, right: isMobile ? 16 : 30, zIndex: 2, color: theme.white }}>
+                    <div style={{ position: 'absolute', bottom: isMobile ? 20 : 40, left: isMobile ? 16 : 30, right: isMobile ? 16 : 30, zIndex: 2, color: theme.latest }}>
                       <h4 style={{ fontSize: isMobile ? 16 : 24, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 6 : 12 }}>
                         {latestPosts[activeFeaturedIndex].topic}
                       </h4>
@@ -531,7 +531,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               </span>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0, padding: isMobile ? 20 : 30, background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, overflow: 'hidden' }}>
-                {['Favourate', 'HISTORY', 'Business', 'Sports', 'News', 'Education', 'TECH', 'Trends'].map((cat) => (
+                {['Favourate', 'History', 'Business', 'Sports', 'News', 'Education', 'Tech', 'Trends'].map((cat) => (
                   <motion.div
                     key={cat}
                     whileHover={{ x: 5 }}

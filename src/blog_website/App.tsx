@@ -72,7 +72,9 @@ export const lightTheme = {
   whiteONE: '#FFFFFF',
   HEADERbg:'rgba(255, 255, 255, 0.65)',
   headerborder: 'rgba(255, 255, 255, 0.4)',
-  like: '#FF2D55'
+  like: '#FF2D55',
+  latest: '#fff',
+
 };
 
 export const darkTheme = {
@@ -145,7 +147,8 @@ export const darkTheme = {
     whiteONE: '#2C2C2C',
       HEADERbg:'#383838A6',
         headerborder: '#38383899',
-        like: '#FF2D55'
+        like: '#FF2D55',
+        latest: '#fff',
        
 };
 
@@ -160,7 +163,7 @@ const navLinks: { label: string; route: Route }[] = [
   { label: 'About', route: { name: 'about' } },
 ];
 
-const footerCategories = ['Trends', 'Favourate', 'HISTORY', 'Business', 'Sports', 'News', 'Education', 'TECH'];
+const footerCategories = ['Trends', 'Favourate', 'History', 'Business', 'Sports', 'News', 'Education', 'Tech'];
 const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Privacy Policy', route: { name: 'privacy' } },
   { label: 'Feedback', route: { name: 'feedback' } },

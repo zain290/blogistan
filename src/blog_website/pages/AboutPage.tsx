@@ -147,7 +147,7 @@ export default function AboutPage({}: AboutPageProps) {
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
-              border: `1px solid ${theme.grayBorder}`,
+              
               width: '100%'
             }}
           >
