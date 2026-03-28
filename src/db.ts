@@ -1,12 +1,19 @@
 import mysql from 'mysql2/promise';
+import dotenv from 'dotenv';
 
-// MySQL connection configuration
+dotenv.config();
+
+// MySQL connection configuration (env-driven for local/production parity)
 const dbConfig = {
-  host: "localhost",
-  user: "zain",
-  password: "samsung1",
-  database: "blogs",
-  port: 3306
+  host: process.env.DB_HOST || '127.0.0.1',
+  user: process.env.DB_USER || 'zain',
+  password: process.env.DB_PASSWORD || 'samsung1',
+  database: process.env.DB_NAME || 'blogs',
+  port: Number(process.env.DB_PORT || 3306),
+  socketPath: process.env.DB_SOCKET || undefined,
+  connectTimeout: 10000,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 0,
 };
 
 type BlogRow = {
@@ -49,8 +56,9 @@ function getPool() {
     pool = mysql.createPool({
       ...dbConfig,
       waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0
+      connectionLimit: Number(process.env.DB_POOL_SIZE || 10),
+      queueLimit: 0,
+      multipleStatements: false,
     });
   }
   return pool;
@@ -359,7 +367,7 @@ export async function close() {
   }
 }
 
-export const DB_PATH = 'MySQL: 192.168.101.248:3306/blogs';
+export const DB_PATH = `MySQL: ${dbConfig.host || '127.0.0.1'}:${dbConfig.port || 3306}/${dbConfig.database || 'blogs'}`;
 
 export async function incrementBlogLikes(id: number, delta: number = 1) {
   const pool = getPool();
