@@ -2,7 +2,7 @@ import mysql from 'mysql2/promise';
 
 // MySQL connection configuration
 const dbConfig = {
-  host: "192.168.101.248",
+  host: "localhost",
   user: "zain",
   password: "samsung1",
   database: "blogs",
