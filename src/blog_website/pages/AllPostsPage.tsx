@@ -326,10 +326,14 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                       scrollPaddingLeft: isMobile ? 16 : 24,
                       scrollPaddingRight: isMobile ? 16 : 24,
                       
+                      width: '100%',
+                      maxWidth: '100%',
                       overflowX: 'auto',
+                      overflowY: 'hidden',
                       WebkitOverflowScrolling: 'touch',
                       scrollbarWidth: 'none',
                       msOverflowStyle: 'none',
+                      touchAction: 'pan-x',
                       
                       // FIX 3: Ensure the buttons don't shrink
                       alignItems: 'center',
@@ -346,7 +350,9 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                       background: !selectedCategory ? theme.text : theme.orangePill, 
                       border: `1px solid ${theme.orangeBorder}`, 
                       cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
-                      color: !selectedCategory ? theme.white : theme.blackMuted 
+                      color: !selectedCategory ? theme.white : theme.blackMuted,
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap'
                     }}
                   >
                     All
@@ -368,7 +374,9 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                           border: `1px solid ${isActive ? theme.text : cat.border}`, 
                           cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
                           color: isActive ? theme.white : theme.blackMuted,
-                          transition: 'all 0.3s ease'
+                          transition: 'all 0.3s ease',
+                          flexShrink: 0,
+                          whiteSpace: 'nowrap'
                         }}
                       >
                         <span style={{ color: isActive ? theme.white : cat.color }}>{cat.icon}</span> {cat.label}

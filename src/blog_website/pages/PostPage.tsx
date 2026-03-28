@@ -270,9 +270,9 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                       color: theme.primary, background: theme.whitePill, padding: isMobile ? '3px 8px' : '4px 10px',
                       borderRadius: 20, display: 'inline-flex', alignItems: 'center',
                     }}>
-                      Powered by Blogistan Ai
+                      Powered by ForMe Ai
                     </span>
-                    <span style={{ color: theme.muted, fontSize: isMobile ? 12 : 13 }}>?</span>
+                    <span style={{ color: theme.muted, fontSize: isMobile ? 12 : 13 }}>•</span>
                     <p style={{
                       fontSize: isMobile ? 12 : 13,
                       color: theme.muted,
@@ -690,6 +690,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
     </>
   );
 }
+
 
 
 

@@ -397,7 +397,7 @@ export const generateSEOInsights = async (topic: string): Promise<SEOData> => {
             ...(searchContext ? [{ role: "system" as const, content: `Search results:\n${searchContext}` }] : []),
             { 
               role: "user" as const, 
-              content: `You are Blogistan Ai's Research Intelligence Module — a specialized 
+              content: `You are ForMe Ai's Research Intelligence Module — a specialized 
 SEO and Generative Engine Optimization analyst working for 
 Zain and Hina's digitalagency.
 
@@ -505,7 +505,7 @@ export const generateBlogContent = async (
     const searchContext = await tavilySearch(topic, ai.tavilyClient);
     const groundedSources = await tavilySearchSources(topic, ai.tavilyClient);
     const exactKeywords = normalizeSources(seo.trendingKeywords);
-    const systemInstruction = `You are Blogistan Ai — the AI Content Engine for Zain and Hina's
+    const systemInstruction = `You are ForMe Ai — the AI Content Engine for Zain and Hina's
 digital agency. You produce AdSense-ready, E-E-A-T compliant 
 blog content that satisfies Google's 2026 Helpful Content 
 System while simultaneously positioning the agency as a 
@@ -702,7 +702,7 @@ export const generateBlogImage = async (topic: string, title: string, style: str
 
   try {
     console.log("[Replicate][Image] Building model: black-forest-labs/flux-2-pro");
-     const prompt = `You are Blogistan Ai's Visual Intelligence Module. Your objective 
+     const prompt = `You are ForMe Ai's Visual Intelligence Module. Your objective 
 is to generate original, brand-authentic imagery that 
 satisfies Google's 2026 image originality signals and 
 supports AdSense approval.
@@ -781,4 +781,5 @@ export const generateImageFallback = (topic: string): string => {
   console.warn(`[Replicate][Image][Fallback] Returning fallback image for topic "${topic}".`);
   return `images/images.png`;
 };
+
 

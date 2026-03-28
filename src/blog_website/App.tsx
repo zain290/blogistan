@@ -505,7 +505,7 @@ useEffect(() => {
     fontSize: 13
   }}>
     <span style={{ width: 4, height: 4, borderRadius: '50%', background: theme.primary }} />
-    Powered by Blogistan Ai
+    Powered by ForMe Ai
   </span>
 </p>
 
@@ -732,5 +732,6 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 }
 
 export default BlogLayout;
+
 
 

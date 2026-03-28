@@ -82,7 +82,7 @@ export default function FeedbackPage() {
         variants={itemVariants}
         style={{ fontSize: 18, color: theme.muted, marginBottom: 36, lineHeight: 1.8 }}
       >
-        We use your feedback to improve Blogistan Ai. Share bugs, ideas, or suggestions and we’ll review every message.
+        We use your feedback to improve ForMe Ai. Share bugs, ideas, or suggestions and we’ll review every message.
       </motion.p>
 
       <motion.form
@@ -185,3 +185,4 @@ export default function FeedbackPage() {
     </motion.div>
   );
 }
+

@@ -1200,7 +1200,7 @@ const handleUpload = async () => {
               <div className="w-8 h-8 bg-[#E8391D] rounded-full flex items-center justify-center text-white" style={{ boxShadow: '0 4px 10px rgba(232,57,29,0.2)' }}>
                 <span className="font-bold text-sm leading-none">C</span>
               </div>
-              <span className="font-bold text-lg tracking-tight">Blogistan Ai</span>
+              <span className="font-bold text-lg tracking-tight">ForMe Ai</span>
             </div>
             
             <nav className="hidden md:flex items-center gap-1 bg-zinc-100 p-1 rounded-xl">
@@ -1780,7 +1780,7 @@ const handleUpload = async () => {
                   <span className="text-[#E8391D] italic serif">viral blog post.</span>
                 </h1>
                 <p className="text-zinc-500 text-lg max-w-xl mx-auto">
-                  Humanized content, SEO-optimized keywords, and ultra-realistic Blogistan Ai images. All in one place.
+                  Humanized content, SEO-optimized keywords, and ultra-realistic ForMe Ai images. All in one place.
                 </p>
               </div>
 
@@ -1862,7 +1862,7 @@ const handleUpload = async () => {
               {[
                 { id: 'seo', icon: TrendingUp, label: 'SEO Insights' },
                 { id: 'content', icon: PenTool, label: 'Blog Text' },
-                { id: 'image', icon: ImageIcon, label: 'Blogistan Ai Image' },
+                { id: 'image', icon: ImageIcon, label: 'ForMe Ai Image' },
               ].map((s, i) => {
                 const isActive = step === s.id;
                 const isDone = i < ['seo', 'content', 'image'].indexOf(step);
@@ -1965,7 +1965,7 @@ const handleUpload = async () => {
                       {blog.title}
                     </h1>
                     <div className="flex items-center gap-4 text-zinc-400 text-sm">
-                      <span className="flex items-center gap-1"><span className="font-bold">C</span> Blogistan Ai</span>
+                      <span className="flex items-center gap-1"><span className="font-bold">C</span> ForMe Ai</span>
                       <span>•</span>
                       <span>{new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
                     </div>
@@ -2551,10 +2551,10 @@ const handleUpload = async () => {
         <div className="max-w-5xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2 opacity-50">
             <PenTool size={18} />
-            <span className="font-bold">Blogistan Ai</span>
+            <span className="font-bold">ForMe Ai</span>
           </div>
           <p className="text-zinc-400 text-sm">
-            Powered by Blogistan Ai. Built for the future of content.
+            Powered by ForMe Ai. Built for the future of content.
           </p>
           <div className="flex gap-6 text-zinc-400 text-sm font-medium">
             <a href="#" className="hover:text-black transition-colors">Privacy</a>
@@ -2565,4 +2565,5 @@ const handleUpload = async () => {
     </div>
   );
 }
+
 

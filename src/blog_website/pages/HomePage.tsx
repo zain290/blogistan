@@ -202,15 +202,19 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                 
                 // FIX 2: Use padding to "center" the content visually 
                 // while ensuring the scroll starts at 0.
-                paddingLeft: isMobile ? 16 : 24,
+                paddingLeft: isMobile ? 0 : 0,
                 paddingRight: isMobile ? 16 : 24,
                 scrollPaddingLeft: isMobile ? 16 : 24,
                 scrollPaddingRight: isMobile ? 16 : 24,
                 
+                width: '100%',
+                maxWidth: '100%',
                 overflowX: 'auto',
+                overflowY: 'hidden',
                 WebkitOverflowScrolling: 'touch',
                 scrollbarWidth: 'none',
                 msOverflowStyle: 'none',
+                touchAction: 'pan-x',
                 
                 // FIX 3: Ensure the buttons don't shrink
                 alignItems: 'center',
@@ -227,7 +231,9 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               background: !selectedCategory ? theme.text : theme.orangePill, 
               border: `1px solid ${theme.orangeBorder}`, 
               cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
-              color: !selectedCategory ? theme.white : theme.blackMuted 
+              color: !selectedCategory ? theme.white : theme.blackMuted,
+              flexShrink: 0,
+              whiteSpace: 'nowrap'
             }}
           >
             All
@@ -249,7 +255,9 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                   border: `1px solid ${isActive ? theme.text : cat.border}`, 
                   cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
                   color: isActive ? theme.white : theme.blackMuted,
-                  transition: 'all 0.3s ease'
+                  transition: 'all 0.3s ease',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap'
                 }}
               >
                 <span style={{ color: isActive ? theme.white : cat.color }}>{cat.icon}</span> {cat.label}

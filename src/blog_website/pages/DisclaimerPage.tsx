@@ -84,9 +84,10 @@ export default function DisclaimerPage() {
 
       <motion.div variants={itemVariants} style={{ textAlign: 'center' }}>
         <p style={{ fontSize: 14, color: theme.muted }}>
-          Powered by <span style={{ fontWeight: 700, color: theme.text }}>Blogistan Ai</span>
+          Powered by <span style={{ fontWeight: 700, color: theme.text }}>ForMe Ai</span>
         </p>
       </motion.div>
     </motion.div>
   );
 }
+
