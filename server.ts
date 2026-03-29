@@ -23,7 +23,7 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
  * We use MySQL for the database.
  * This stores our generated blogs so they persist across sessions.
  */
-import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, DB_PATH } from './src/db';
+import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, DB_PATH } from './src/db';
 import { fileURLToPath } from "url";
 console.log('Using MySQL DB at:', DB_PATH);
 
@@ -381,13 +381,16 @@ app.post('/api/generate', async (req, res) => {
     }
     try {
       await publishDueSchedules();
-      const schedules = await getAllSchedules();
       const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
       const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
       const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
       const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset as number) : 0;
-      const sliced = limit !== undefined ? schedules.slice(offset, offset + limit) : schedules.slice(offset);
-      return res.json(sliced);
+      if (limit !== undefined) {
+        const rows = await getSchedulesAdminPage(limit, offset);
+        return res.json(rows);
+      }
+      const schedules = await getAllSchedules();
+      return res.json(schedules);
     } catch (error) {
       console.error('Schedule list error:', error);
       return res.status(500).json({ error: 'Failed to fetch schedules' });
@@ -421,6 +424,23 @@ app.post('/api/generate', async (req, res) => {
     }
   });
 
+  // API: GET SINGLE SCHEDULE
+  app.get('/api/schedules/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const schedule = await getScheduleById(id);
+      if (!schedule) return res.status(404).json({ error: 'Not found' });
+      return res.json(schedule);
+    } catch (error) {
+      console.error('Schedule read error:', error);
+      return res.status(500).json({ error: 'Failed to fetch schedule' });
+    }
+  });
+
   // API: DELETE SCHEDULE
   app.delete('/api/schedules/:id', async (req, res) => {
     if (!isAdminAuthed(req)) {
@@ -444,8 +464,6 @@ app.post('/api/generate', async (req, res) => {
    */
   app.get("/api/blogs", async (req, res) => {
     try {
-      await publishDueSchedules();
-      const blogs = await getAllBlogs();
       const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
       const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
       const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
@@ -453,6 +471,13 @@ app.post('/api/generate', async (req, res) => {
       const compact = String(req.query.compact || '') === '1';
       const fields = String(req.query.fields || '');
 
+      if (fields === 'adminList' && limit !== undefined) {
+        const rows = await getBlogsAdminPage(limit, offset);
+        return res.json(rows);
+      }
+
+      await publishDueSchedules();
+      const blogs = await getAllBlogs();
       const sliced = limit !== undefined ? blogs.slice(offset, offset + limit) : blogs.slice(offset);
 
       if (fields === 'card') {

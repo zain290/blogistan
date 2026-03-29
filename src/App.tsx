@@ -684,7 +684,7 @@ export default function App() {
     return {
       id: Number(row.id),
       title: row.topic,
-      content: row.content,
+      content: row.content || '',
       seo: parsedSeo,
       imageUrl: row.image_url || undefined,
       category: row.category || '',
@@ -712,6 +712,13 @@ export default function App() {
       console.error('Failed to fetch schedules:', error);
     }
     return [] as ScheduleEntry[];
+  };
+
+  const fetchScheduleById = async (id: number) => {
+    const res = await fetch(`/api/schedules/${id}`, { credentials: 'include' });
+    if (!res.ok) throw new Error('Failed to load schedule');
+    const row = await res.json();
+    return normalizeSchedule(row);
   };
 
   useEffect(() => {
@@ -843,12 +850,23 @@ export default function App() {
     setShowUploadOptionsModal(true);
   };
 
-  const handleStartScheduleEdit = (entry: ScheduleEntry) => {
+  const handleStartScheduleEdit = async (entry: ScheduleEntry) => {
     setEditingScheduleId(entry.id);
     setEditingScheduleTime(entry.scheduledFor);
     setEditingScheduleCategory(entry.category);
-    setEditingScheduleContent(entry.content);
     setScheduleError('');
+    if (!entry.content) {
+      try {
+        const full = await fetchScheduleById(entry.id);
+        setEditingScheduleContent(full.content || '');
+        setScheduledBlogs((prev) => prev.map((b) => (b.id === entry.id ? { ...b, ...full } : b)));
+      } catch (error) {
+        console.error('Failed to load schedule content:', error);
+        setEditingScheduleContent('');
+      }
+      return;
+    }
+    setEditingScheduleContent(entry.content);
   };
 
   const handleCancelScheduleEdit = () => {
@@ -915,26 +933,34 @@ export default function App() {
     const list = scheduledBlogs.length === 0 ? await fetchScheduledBlogs(true) : scheduledBlogs;
     if (id) {
       const entry = list.find((b) => b.id === id);
-      if (entry) {
-        setBlog({
-          title: entry.title,
-          content: entry.content,
-          excerpt: '',
-          seo: entry.seo || emptySeo,
-          imageUrl: entry.imageUrl,
-          sources: entry.sources || [],
-        });
-        setTopic(entry.title);
-        setCategory(entry.category);
-        setSelectedBlogId(null);
-        setSelectedBlogCategory(entry.category);
-        setView('generator');
-        setStep('final');
-        setIsEditing(false);
-        setViewingScheduleId(entry.id);
-        setUpdateSuccess(false);
-        setShowScheduleQueueModal(false);
-        setIsMenuOpen(false);
+      try {
+        const full = entry?.content ? entry : await fetchScheduleById(id);
+        if (full) {
+          setBlog({
+            title: full.title,
+            content: full.content,
+            excerpt: '',
+            seo: full.seo || emptySeo,
+            imageUrl: full.imageUrl,
+            sources: full.sources || [],
+          });
+          setTopic(full.title);
+          setCategory(full.category);
+          setSelectedBlogId(null);
+          setSelectedBlogCategory(full.category);
+          setView('generator');
+          setStep('final');
+          setIsEditing(false);
+          setViewingScheduleId(full.id);
+          setUpdateSuccess(false);
+          setShowScheduleQueueModal(false);
+          setIsMenuOpen(false);
+          if (!entry?.content) {
+            setScheduledBlogs((prev) => prev.map((b) => (b.id === full.id ? { ...b, ...full } : b)));
+          }
+        }
+      } catch (error) {
+        console.error('Failed to open schedule:', error);
       }
     }
   };

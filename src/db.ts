@@ -196,6 +196,15 @@ export async function getAllBlogs() {
   return blogsCache!;
 }
 
+export async function getBlogsAdminPage(limit: number, offset: number = 0) {
+  const pool = getPool();
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    'SELECT id, topic, category, image_url, created_at, likes FROM blogs ORDER BY created_at DESC LIMIT ? OFFSET ?',
+    [limit, offset]
+  );
+  return rows as BlogRow[];
+}
+
 export async function getBlogById(id: number) {
   await hydrateCacheFromDatabase();
   const fromCache = blogByIdCache!.get(id);
@@ -288,6 +297,25 @@ export async function getAllSchedules() {
     "SELECT * FROM blog_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for ASC"
   );
   return rows as ScheduleRow[];
+}
+
+export async function getSchedulesAdminPage(limit: number, offset: number = 0) {
+  const pool = getPool();
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    "SELECT id, topic, category, scheduled_for, status, created_at FROM blog_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for ASC LIMIT ? OFFSET ?",
+    [limit, offset]
+  );
+  return rows as ScheduleRow[];
+}
+
+export async function getScheduleById(id: number) {
+  const pool = getPool();
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    'SELECT * FROM blog_schedules WHERE id = ?',
+    [id]
+  );
+  if (rows.length === 0) return null;
+  return rows[0] as ScheduleRow;
 }
 
 export async function updateScheduleById(id: number, row: Partial<ScheduleRow>) {
