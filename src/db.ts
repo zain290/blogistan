@@ -198,9 +198,13 @@ export async function getAllBlogs() {
 
 export async function getBlogsAdminPage(limit: number, offset: number = 0) {
   const pool = getPool();
+  const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 200));
+  const safeOffset = Math.max(0, Math.trunc(offset));
   const [rows] = await pool.execute<mysql.RowDataPacket[]>(
-    'SELECT id, topic, category, image_url, created_at, likes FROM blogs ORDER BY created_at DESC LIMIT ? OFFSET ?',
-    [limit, offset]
+    `SELECT id, topic, category, image_url, created_at, likes
+     FROM blogs
+     ORDER BY created_at DESC
+     LIMIT ${safeLimit} OFFSET ${safeOffset}`
   );
   return rows as BlogRow[];
 }
@@ -301,9 +305,14 @@ export async function getAllSchedules() {
 
 export async function getSchedulesAdminPage(limit: number, offset: number = 0) {
   const pool = getPool();
+  const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 200));
+  const safeOffset = Math.max(0, Math.trunc(offset));
   const [rows] = await pool.execute<mysql.RowDataPacket[]>(
-    "SELECT id, topic, category, scheduled_for, status, created_at FROM blog_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for ASC LIMIT ? OFFSET ?",
-    [limit, offset]
+    `SELECT id, topic, category, scheduled_for, status, created_at
+     FROM blog_schedules
+     WHERE status IN ('scheduled','published')
+     ORDER BY scheduled_for ASC
+     LIMIT ${safeLimit} OFFSET ${safeOffset}`
   );
   return rows as ScheduleRow[];
 }
