@@ -382,7 +382,12 @@ app.post('/api/generate', async (req, res) => {
     try {
       await publishDueSchedules();
       const schedules = await getAllSchedules();
-      return res.json(schedules);
+      const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
+      const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
+      const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset as number) : 0;
+      const sliced = limit !== undefined ? schedules.slice(offset, offset + limit) : schedules.slice(offset);
+      return res.json(sliced);
     } catch (error) {
       console.error('Schedule list error:', error);
       return res.status(500).json({ error: 'Failed to fetch schedules' });
@@ -462,6 +467,18 @@ app.post('/api/generate', async (req, res) => {
         return res.json(cardRows);
       }
 
+      if (fields === 'adminList') {
+        const listRows = sliced.map((b: any) => ({
+          id: b.id,
+          topic: b.topic,
+          category: b.category,
+          image_url: b.image_url,
+          created_at: b.created_at,
+          likes: b.likes ?? 0,
+        }));
+        return res.json(listRows);
+      }
+
       if (compact) {
         const toExcerpt = (text?: string | null, words: number = 40) => {
           if (!text) return '';
@@ -513,6 +530,23 @@ app.post('/api/generate', async (req, res) => {
       const post = blogs.find((b: any) => Number(b.id) === id) || null;
       if (!post) return res.status(404).json({ error: 'Not found' });
 
+      const listMode = String(req.query.lists || '');
+      const toExcerpt = (text?: string | null, words: number = 40) => {
+        if (!text) return '';
+        const parts = text.split(/\s+/);
+        if (parts.length <= words) return text;
+        return parts.slice(0, words).join(' ') + '...';
+      };
+      const toCard = (b: any) => ({
+        id: b.id,
+        topic: b.topic,
+        category: b.category,
+        image_url: b.image_url,
+        created_at: b.created_at,
+        likes: b.likes ?? 0,
+        excerpt: toExcerpt(b.content, 24),
+      });
+
       const latest = blogs.slice(0, 3);
       const readNext = blogs.filter((b: any) => Number(b.id) !== id).slice(0, 3);
       const selectedCategories = post.category
@@ -526,6 +560,15 @@ app.post('/api/generate', async (req, res) => {
           return cats.some((c: string) => selectedCategories.includes(c));
         })
         .slice(0, 3);
+
+      if (listMode === 'card') {
+        return res.json({
+          post,
+          latest: latest.map(toCard),
+          related: related.map(toCard),
+          readNext: readNext.map(toCard),
+        });
+      }
 
       return res.json({ post, latest, related, readNext });
     } catch (error) {

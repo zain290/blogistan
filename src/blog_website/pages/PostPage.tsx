@@ -19,6 +19,7 @@ export type BlogRow = {
   sources_json?: string | null;
   created_at: string;
   likes?: number;
+  excerpt?: string;
 };
 
 export interface PostPageProps {
@@ -28,7 +29,7 @@ export interface PostPageProps {
 export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const { theme } = useContext(ThemeContext);
   const [post, setPost] = useState<BlogRow | null>(null);
-  const [allBlogs, setAllBlogs] = useState<BlogRow[]>([]);
+  const [latestPosts, setLatestPosts] = useState<BlogRow[]>([]);
   const [relatedArticles, setRelatedArticles] = useState<BlogRow[]>([]);
   const [readNextBlogs, setReadNextBlogs] = useState<BlogRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,17 +103,17 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
 
     const fetchPostData = async () => {
       try {
-        const res = await fetch(`/api/blogs/${postId}/bundle`);
+        const res = await fetch(`/api/blogs/${postId}/bundle?lists=card`);
         if (!res.ok) throw new Error(`Failed to load blog bundle: ${res.status}`);
 
         const data = await res.json();
         const matchedPost = data?.post || null;
-        const blogs = Array.isArray(data?.latest) ? data.latest : [];
+        const latest = Array.isArray(data?.latest) ? data.latest : [];
         const related = Array.isArray(data?.related) ? data.related : [];
         const readNext = Array.isArray(data?.readNext) ? data.readNext : [];
 
         if (mounted) {
-          setAllBlogs(blogs);
+          setLatestPosts(latest);
           setRelatedArticles(related);
           setReadNextBlogs(readNext);
           setPost(matchedPost || null);
@@ -121,7 +122,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
       } catch (e) {
         console.error('Fetch error:', e);
         if (mounted) {
-          setAllBlogs([]);
+          setLatestPosts([]);
           setRelatedArticles([]);
           setReadNextBlogs([]);
           setPost(null);
@@ -136,13 +137,13 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   }, [postId]);
 
   useEffect(() => {
-    const featuredCount = allBlogs.slice(0, 3).length;
+    const featuredCount = latestPosts.slice(0, 3).length;
     if (featuredCount === 0) return;
     const timer = setInterval(() => {
       setActiveFeaturedIndex((prev) => (prev + 1) % featuredCount);
     }, 4000);
     return () => clearInterval(timer);
-  }, [allBlogs]);
+  }, [latestPosts]);
   if (loading) {
     return <LottieLoader kind="default" size={500} />;
   }
@@ -186,7 +187,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
     return words.slice(0, 120).join(' ') + '...';
   };
 
-  const featured = allBlogs.slice(0, 3);
+  const featured = latestPosts.slice(0, 3);
 
   const postSources = normalizeSourceUrls([
     ...getSources(post),
@@ -693,7 +694,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                   Zain on {new Date(blog.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
                 <p style={{ fontSize: isMobile ? 13 : 15, color: theme.muted, lineHeight: 1.7 }}>
-                  {getExcerpt(blog.content, 12)}
+                  {getExcerpt(blog.excerpt || blog.content, 12)}
                 </p>
               </motion.div>
             ))}

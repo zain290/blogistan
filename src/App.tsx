@@ -156,6 +156,9 @@ export default function App() {
   const [regeneratingImage, setRegeneratingImage] = useState(false); // Specific loading for image regeneration
   const [view, setView] = useState<'generator' | 'history' | 'manual' | 'feedback'>('generator'); // Toggle between generator, manual editor, saved blogs, and feedback
   const [savedBlogs, setSavedBlogs] = useState<any[]>([]); // List of blogs from the DB
+  const SAVED_PAGE_SIZE = 12;
+  const [savedHasMore, setSavedHasMore] = useState(true);
+  const [savedLoadingMore, setSavedLoadingMore] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false); // Show/hide category input modal
   const [category, setCategory] = useState(''); // Category for the blog
   const [categoryError, setCategoryError] = useState(''); // Category validation error
@@ -169,6 +172,9 @@ export default function App() {
   const [scheduleError, setScheduleError] = useState('');
   const [scheduleSuccess, setScheduleSuccess] = useState(false);
   const [scheduledBlogs, setScheduledBlogs] = useState<ScheduleEntry[]>([]);
+  const QUEUE_PAGE_SIZE = 10;
+  const [queueHasMore, setQueueHasMore] = useState(true);
+  const [queueLoadingMore, setQueueLoadingMore] = useState(false);
   const [scheduleSource, setScheduleSource] = useState<'generated' | 'manual'>('generated');
   const [editingScheduleId, setEditingScheduleId] = useState<number | null>(null);
   const [editingScheduleTime, setEditingScheduleTime] = useState('');
@@ -221,19 +227,19 @@ export default function App() {
    * FEATURE: FETCH SAVED BLOGS
    * Retrieves all blogs from the SQLite database.
    */
-  const fetchSavedBlogs = async () => {
+  const fetchSavedBlogs = async (reset: boolean = true) => {
     try {
-      const payload = {
-        topic,
-        style: selectedStyle,
-        ...(specialRequirements.trim()
-          ? { specialRequirements: specialRequirements.trim() }
-          : {}),
-      };
-      const response = await fetch('/api/blogs');
+      const offset = reset ? 0 : savedBlogs.length;
+      const response = await fetch(`/api/blogs?fields=adminList&limit=${SAVED_PAGE_SIZE}&offset=${offset}`);
       if (response.ok) {
         const data = await response.json();
-        setSavedBlogs(data);
+        const rows = Array.isArray(data) ? data : [];
+        if (reset) {
+          setSavedBlogs(rows);
+        } else {
+          setSavedBlogs((prev) => [...prev, ...rows]);
+        }
+        setSavedHasMore(rows.length === SAVED_PAGE_SIZE);
       }
     } catch (error) {
       console.error("Failed to fetch blogs:", error);
@@ -688,14 +694,20 @@ export default function App() {
     };
   };
 
-  const fetchScheduledBlogs = async () => {
+  const fetchScheduledBlogs = async (reset: boolean = true) => {
     try {
-      const res = await fetch('/api/schedules', { credentials: 'include' });
+      const offset = reset ? 0 : scheduledBlogs.length;
+      const res = await fetch(`/api/schedules?limit=${QUEUE_PAGE_SIZE}&offset=${offset}`, { credentials: 'include' });
       if (!res.ok) return;
       const data = await res.json();
       const normalized = (data || []).map(normalizeSchedule);
-      setScheduledBlogs(normalized);
-      return normalized as ScheduleEntry[];
+      if (reset) {
+        setScheduledBlogs(normalized);
+      } else {
+        setScheduledBlogs((prev) => [...prev, ...normalized]);
+      }
+      setQueueHasMore(normalized.length === QUEUE_PAGE_SIZE);
+      return (reset ? normalized : [...scheduledBlogs, ...normalized]) as ScheduleEntry[];
     } catch (error) {
       console.error('Failed to fetch schedules:', error);
     }
@@ -705,7 +717,7 @@ export default function App() {
   useEffect(() => {
     if (!showScheduleQueueModal && scheduledBlogs.length === 0) return;
     const interval = window.setInterval(() => {
-      fetchScheduledBlogs();
+      fetchScheduledBlogs(true);
     }, 30_000);
     return () => window.clearInterval(interval);
   }, [showScheduleQueueModal, scheduledBlogs.length]);
@@ -900,7 +912,7 @@ export default function App() {
 
   const handleOpenScheduleQueue = async (id?: number) => {
     setShowScheduleQueueModal(true);
-    const list = scheduledBlogs.length === 0 ? await fetchScheduledBlogs() : scheduledBlogs;
+    const list = scheduledBlogs.length === 0 ? await fetchScheduledBlogs(true) : scheduledBlogs;
     if (id) {
       const entry = list.find((b) => b.id === id);
       if (entry) {
@@ -1223,7 +1235,7 @@ const handleUpload = async () => {
                 Manual
               </button>
               <button 
-                onClick={() => { triggerNavigation('history'); fetchSavedBlogs(); }}
+                onClick={() => { triggerNavigation('history'); fetchSavedBlogs(true); }}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
                   view === 'history' ? "bg-white shadow-sm text-[#E8391D]" : "text-zinc-500 hover:text-zinc-800"
@@ -1274,7 +1286,7 @@ const handleUpload = async () => {
                     {[
                       { key: 'generator', label: 'Generator', action: () => triggerNavigation('generator') },
                       { key: 'manual', label: 'Manual', action: () => triggerNavigation('manual') },
-                      { key: 'history', label: 'Saved Blogs', action: () => { triggerNavigation('history'); fetchSavedBlogs(); } },
+                      { key: 'history', label: 'Saved Blogs', action: () => { triggerNavigation('history'); fetchSavedBlogs(true); } },
                       { key: 'feedback', label: 'Feedback', action: () => { triggerNavigation('feedback'); fetchFeedbackMessages(); } },
                       { key: 'queue', label: 'Queue', action: () => handleOpenScheduleQueue() },
                     ].map((item) => (
@@ -1490,7 +1502,7 @@ const handleUpload = async () => {
                   </span>
                 )}
               <button 
-                onClick={fetchSavedBlogs}
+                onClick={() => fetchSavedBlogs(true)}
                 className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
                 title="Refresh"
               >
@@ -1505,70 +1517,97 @@ const handleUpload = async () => {
                 <p className="text-zinc-400 font-medium">No blogs saved yet. Generate one to see it here!</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {savedBlogs.map((b) => (
-                  <motion.div 
-                    key={b.id}
-                    whileHover={{ y: -4 }}
-                    className="bg-white border border-black/5 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all group"
-                  >
-                    {b.image_url && (
-                      <div className="aspect-video overflow-hidden">
-                        <img 
-                          src={b.image_url} 
-                          alt={b.topic} 
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      </div>
-                    )}
-                    <div className="p-6 space-y-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-[#E8391D] bg-orange-50 px-2 py-0.5 rounded">
-                          {new Date(b.created_at).toLocaleDateString()}
-                        </span>
-                        <button
-                          onClick={() => handleDeleteBlog(b.id)}
-                          className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-red-500 bg-red-50 rounded hover:bg-red-100 transition-colors"
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {savedBlogs.map((b) => (
+                    <motion.div 
+                      key={b.id}
+                      whileHover={{ y: -4 }}
+                      className="bg-white border border-black/5 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all group"
+                    >
+                      {b.image_url && (
+                        <div className="aspect-video overflow-hidden">
+                          <img 
+                            src={b.image_url} 
+                            alt={b.topic} 
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        </div>
+                      )}
+                      <div className="p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold uppercase tracking-widest text-[#E8391D] bg-orange-50 px-2 py-0.5 rounded">
+                            {new Date(b.created_at).toLocaleDateString()}
+                          </span>
+                          <button
+                            onClick={() => handleDeleteBlog(b.id)}
+                            className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-red-500 bg-red-50 rounded hover:bg-red-100 transition-colors"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                        <h3 className="text-xl font-bold leading-tight line-clamp-2">{b.topic}</h3>
+                        <button 
+                          onClick={async () => {
+                            try {
+                              setIsNavigating(true);
+                              const res = await fetch(`/api/blogs/${b.id}`);
+                              if (!res.ok) throw new Error('Failed to load blog');
+                              const full = await res.json();
+                              const seo = full?.seo_data ? JSON.parse(full.seo_data) : { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
+                              let sources: string[] = [];
+                              if (full?.sources_json) {
+                                try {
+                                  sources = JSON.parse(full.sources_json);
+                                } catch {
+                                  sources = [];
+                                }
+                              }
+                              setBlog({
+                                title: full.topic,
+                                content: full.content,
+                                excerpt: '',
+                                seo,
+                                imageUrl: full.image_url,
+                                sources,
+                              });
+                              setSelectedBlogId(full.id);
+                              setViewingScheduleId(null);
+                              setSelectedBlogCategory(full.category || '');
+                              setTopic(full.topic);
+                              setStep('final');
+                              triggerNavigation('generator');
+                            } catch (error) {
+                              console.error('Failed to load blog details:', error);
+                            } finally {
+                              setIsNavigating(false);
+                            }
+                          }}
+                          className="w-full py-3 bg-zinc-50 text-zinc-600 rounded-xl text-sm font-bold hover:bg-[#E8391D] hover:text-white transition-all flex items-center justify-center gap-2"
                         >
-                          Delete
+                          View Details
+                          <ArrowRight size={16} />
                         </button>
                       </div>
-                      <h3 className="text-xl font-bold leading-tight line-clamp-2">{b.topic}</h3>
-                      <button 
-                        onClick={() => {
-                          const seo = JSON.parse(b.seo_data);
-                          let sources: string[] = [];
-                          if (b.sources_json) {
-                            try {
-                              sources = JSON.parse(b.sources_json);
-                            } catch {
-                              sources = [];
-                            }
-                          }
-                          setBlog({
-                            title: b.topic,
-                            content: b.content,
-                            excerpt: '',
-                            seo,
-                            imageUrl: b.image_url,
-                            sources,
-                          });
-                          setSelectedBlogId(b.id);
-                          setViewingScheduleId(null);
-                          setSelectedBlogCategory(b.category || '');
-                          setTopic(b.topic);
-                          setStep('final');
-                          triggerNavigation('generator');
-                        }}
-                        className="w-full py-3 bg-zinc-50 text-zinc-600 rounded-xl text-sm font-bold hover:bg-[#E8391D] hover:text-white transition-all flex items-center justify-center gap-2"
-                      >
-                        View Details
-                        <ArrowRight size={16} />
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
+                    </motion.div>
+                  ))}
+                </div>
+                {savedHasMore && (
+                  <div className="flex justify-center pt-4">
+                    <button
+                      onClick={async () => {
+                        if (savedLoadingMore) return;
+                        setSavedLoadingMore(true);
+                        await fetchSavedBlogs(false);
+                        setSavedLoadingMore(false);
+                      }}
+                      className="px-6 py-3 rounded-full bg-zinc-900 text-white text-sm font-bold hover:bg-black transition-all"
+                    >
+                      {savedLoadingMore ? 'Loading...' : 'Show More'}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </motion.div>
         ) : view === 'manual' ? (
@@ -2171,6 +2210,21 @@ const handleUpload = async () => {
                         )}
                       </div>
                     ))}
+                    {queueHasMore && (
+                      <div className="pt-1">
+                        <button
+                          onClick={async () => {
+                            if (queueLoadingMore) return;
+                            setQueueLoadingMore(true);
+                            await fetchScheduledBlogs(false);
+                            setQueueLoadingMore(false);
+                          }}
+                          className="w-full py-2 rounded-full text-xs font-bold bg-white border border-black/10 text-zinc-700 hover:bg-zinc-100 transition-all"
+                        >
+                          {queueLoadingMore ? 'Loading...' : 'Show More'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2313,6 +2367,21 @@ const handleUpload = async () => {
                       )}
                     </div>
                   ))}
+                  {queueHasMore && (
+                    <div className="pt-1">
+                      <button
+                        onClick={async () => {
+                          if (queueLoadingMore) return;
+                          setQueueLoadingMore(true);
+                          await fetchScheduledBlogs(false);
+                          setQueueLoadingMore(false);
+                        }}
+                        className="w-full py-2 rounded-full text-xs font-bold bg-white border border-black/10 text-zinc-700 hover:bg-zinc-100 transition-all"
+                      >
+                        {queueLoadingMore ? 'Loading...' : 'Show More'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </motion.div>
