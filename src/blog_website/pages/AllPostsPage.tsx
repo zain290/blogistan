@@ -42,7 +42,8 @@ export default function AllPostsPage({ initialCategory, onPostClick }: AllPostsP
 const [blogs, setBlogs] = useState<BlogRow[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ? normalizeCategory(initialCategory) : null);
   const [categoryLoading, setCategoryLoading] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(BLOGS_BATCH_SIZE);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
   const [searchTerm, setSearchTerm] = useState('');
@@ -100,18 +101,23 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
 
   useEffect(() => {
     let mounted = true;
-    (async () => {
+    const loadInitial = async () => {
       try {
-        const res = await fetch('/api/blogs');
+        const res = await fetch(`/api/blogs?compact=1&limit=${BLOGS_BATCH_SIZE}&offset=0`);
         if (!res.ok) throw new Error('Failed to load');
         const data = await res.json();
-        if (mounted) setBlogs(data || []);
+        if (mounted) {
+          const rows = Array.isArray(data) ? data : [];
+          setBlogs(rows);
+          setHasMore(rows.length === BLOGS_BATCH_SIZE);
+        }
       } catch (e) {
         console.error(e);
       } finally {
         if (mounted) setLoading(false);
       }
-    })();
+    };
+    loadInitial();
     return () => {
       mounted = false;
     };
@@ -177,12 +183,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
     });
   }, [preparedBlogs, selectedCategory, normalizedSearch]);
 
-  useEffect(() => {
-    setVisibleCount(BLOGS_BATCH_SIZE);
-  }, [selectedCategory, blogs.length, searchTerm]);
-
-  const visibleBlogs = filteredBlogs.slice(0, visibleCount);
-  const hasMore = visibleCount < filteredBlogs.length;
+  const visibleBlogs = filteredBlogs;
   const reduceMotion = blogs.length > 24;
 
   if (loading || categoryLoading) return <LottieLoader kind="default" size={500} />;
@@ -582,7 +583,23 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
           <motion.button
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.98 }}
-            onClick={() => setVisibleCount((prev) => prev + BLOGS_BATCH_SIZE)}
+            onClick={async () => {
+              if (loadingMore) return;
+              setLoadingMore(true);
+              try {
+                const offset = blogs.length;
+                const res = await fetch(`/api/blogs?compact=1&limit=${BLOGS_BATCH_SIZE}&offset=${offset}`);
+                if (!res.ok) throw new Error('Failed to load more');
+                const data = await res.json();
+                const rows = Array.isArray(data) ? data : [];
+                setBlogs((prev) => [...prev, ...rows]);
+                if (rows.length < BLOGS_BATCH_SIZE) setHasMore(false);
+              } catch (e) {
+                console.error(e);
+              } finally {
+                setLoadingMore(false);
+              }
+            }}
             style={{
               padding: isMobile ? '10px 22px' : '12px 28px',
               borderRadius: 999,
@@ -594,12 +611,10 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
               cursor: 'pointer',
             }}
           >
-            Show More
+            {loadingMore ? 'Loading...' : 'Show More'}
           </motion.button>
         </div>
       )}
     </div>
   );
 }
-
-

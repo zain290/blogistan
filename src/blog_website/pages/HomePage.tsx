@@ -84,7 +84,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     let mounted = true;
     (async () => {
       try {
-        const res = await fetch('/api/blogs');
+        const res = await fetch('/api/blogs?fields=card&limit=8');
         if (!res.ok) throw new Error('Failed to load blogs');
         const data = await res.json();
         if (mounted) setBlogs(data || []);

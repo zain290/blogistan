@@ -29,6 +29,8 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const { theme } = useContext(ThemeContext);
   const [post, setPost] = useState<BlogRow | null>(null);
   const [allBlogs, setAllBlogs] = useState<BlogRow[]>([]);
+  const [relatedArticles, setRelatedArticles] = useState<BlogRow[]>([]);
+  const [readNextBlogs, setReadNextBlogs] = useState<BlogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeFeaturedIndex, setActiveFeaturedIndex] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -100,22 +102,28 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
 
     const fetchPostData = async () => {
       try {
-        const res = await fetch('/api/blogs');
-        if (!res.ok) throw new Error(`Failed to load blogs: ${res.status}`);
+        const res = await fetch(`/api/blogs/${postId}/bundle`);
+        if (!res.ok) throw new Error(`Failed to load blog bundle: ${res.status}`);
 
         const data = await res.json();
-        const blogs = Array.isArray(data) ? data : [];
-        const matchedPost = blogs.find((b) => Number(b.id) === Number(postId)) || null;
+        const matchedPost = data?.post || null;
+        const blogs = Array.isArray(data?.latest) ? data.latest : [];
+        const related = Array.isArray(data?.related) ? data.related : [];
+        const readNext = Array.isArray(data?.readNext) ? data.readNext : [];
 
         if (mounted) {
           setAllBlogs(blogs);
-          setPost(matchedPost);
+          setRelatedArticles(related);
+          setReadNextBlogs(readNext);
+          setPost(matchedPost || null);
           setLikeCount(matchedPost?.likes ?? 0);
         }
       } catch (e) {
         console.error('Fetch error:', e);
         if (mounted) {
           setAllBlogs([]);
+          setRelatedArticles([]);
+          setReadNextBlogs([]);
           setPost(null);
         }
       } finally {
@@ -179,20 +187,6 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   };
 
   const featured = allBlogs.slice(0, 3);
-  const selectedPostCategories = post?.category
-    ? post.category.split(',').map((cat) => cat.trim().toUpperCase()).filter(Boolean)
-    : [];
-
-  const relatedArticles = allBlogs
-    .filter((article) => article.id !== postId)
-    .filter((article) => {
-      const articleCategories = article.category
-        ? article.category.split(',').map((cat) => cat.trim().toUpperCase()).filter(Boolean)
-        : [];
-      return articleCategories.some((cat) => selectedPostCategories.includes(cat));
-    })
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 3);
 
   const postSources = normalizeSourceUrls([
     ...getSources(post),
@@ -622,11 +616,11 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
       {/* READ NEXT SECTION */}
       <section style={{ marginTop: isMobile ? 40 : 80, borderTop: `1px solid ${theme.grayBorder}`, paddingTop: isMobile ? 32 : 60 }}>
         <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 600, marginBottom: isMobile ? 24 : 40, color: theme.text }}>Read Next</h2>
-        {(!allBlogs || allBlogs.length === 0) ? (
+        {(!readNextBlogs || readNextBlogs.length === 0) ? (
           <div style={{ fontSize: 18, color: theme.muted }}>No more stories to show.</div>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : 'repeat(3, 1fr)', gap: isMobile ? 20 : 32 }}>
-            {allBlogs.filter(b => b.id !== postId).slice(0, 3).map((blog) => (
+            {readNextBlogs.map((blog) => (
               <motion.div
                 key={blog.id}
                 whileHover={{ y: -5 }}

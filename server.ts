@@ -441,7 +441,48 @@ app.post('/api/generate', async (req, res) => {
     try {
       await publishDueSchedules();
       const blogs = await getAllBlogs();
-      res.json(blogs);
+      const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
+      const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
+      const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset as number) : 0;
+      const compact = String(req.query.compact || '') === '1';
+      const fields = String(req.query.fields || '');
+
+      const sliced = limit !== undefined ? blogs.slice(offset, offset + limit) : blogs.slice(offset);
+
+      if (fields === 'card') {
+        const cardRows = sliced.map((b: any) => ({
+          id: b.id,
+          topic: b.topic,
+          category: b.category,
+          image_url: b.image_url,
+          created_at: b.created_at,
+          likes: b.likes ?? 0,
+        }));
+        return res.json(cardRows);
+      }
+
+      if (compact) {
+        const toExcerpt = (text?: string | null, words: number = 40) => {
+          if (!text) return '';
+          const parts = text.split(/\s+/);
+          if (parts.length <= words) return text;
+          return parts.slice(0, words).join(' ') + '...';
+        };
+        const compactRows = sliced.map((b: any) => ({
+          id: b.id,
+          topic: b.topic,
+          content: toExcerpt(b.content, 80),
+          seo_data: b.seo_data,
+          category: b.category,
+          image_url: b.image_url,
+          created_at: b.created_at,
+          likes: b.likes ?? 0,
+        }));
+        return res.json(compactRows);
+      }
+
+      res.json(sliced);
     } catch (error) {
       console.error('Failed to read blogs:', error);
       res.status(500).json({ error: 'Failed to read blogs' });
@@ -459,6 +500,37 @@ app.post('/api/generate', async (req, res) => {
     } catch (error) {
       console.error('Failed to read blog:', error);
       res.status(500).json({ error: 'Failed to read blog' });
+    }
+  });
+
+  // API: GET BLOG + RELATED BUNDLE (single call for PostPage)
+  app.get('/api/blogs/:id/bundle', async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      await publishDueSchedules();
+      const blogs = await getAllBlogs();
+      const post = blogs.find((b: any) => Number(b.id) === id) || null;
+      if (!post) return res.status(404).json({ error: 'Not found' });
+
+      const latest = blogs.slice(0, 3);
+      const readNext = blogs.filter((b: any) => Number(b.id) !== id).slice(0, 3);
+      const selectedCategories = post.category
+        ? post.category.split(',').map((c: string) => c.trim().toUpperCase()).filter(Boolean)
+        : [];
+      const related = blogs
+        .filter((b: any) => Number(b.id) !== id)
+        .filter((b: any) => {
+          if (!b.category) return false;
+          const cats = b.category.split(',').map((c: string) => c.trim().toUpperCase()).filter(Boolean);
+          return cats.some((c: string) => selectedCategories.includes(c));
+        })
+        .slice(0, 3);
+
+      return res.json({ post, latest, related, readNext });
+    } catch (error) {
+      console.error('Failed to read blog bundle:', error);
+      res.status(500).json({ error: 'Failed to read blog bundle' });
     }
   });
 
