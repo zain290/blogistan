@@ -386,18 +386,21 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: 'easeOut' }}
       >
-        <div ref={contentRef} style={{ marginBottom: isMobile ? 12 : 20 }}>
-          <AdPlaceholder height={isMobile ? 100 : 120} label="Listing Banner Ad" />
-        </div>
-
         <div
           style={{
             maxHeight: isMobile ? 'calc(100vh - 320px)' : 'calc(100vh - 360px)',
             overflowY: 'auto',
             paddingRight: 6,
+            width: '100%',
+            maxWidth: isMobile ? '100%' : 1180,
+            margin: '0 auto',
+            boxSizing: 'border-box',
           }}
         >
-          <div style={{ maxWidth: isMobile ? '100%' : 1180, margin: '0 auto' }}>
+          <div ref={contentRef} style={{ marginBottom: isMobile ? 12 : 20 }}>
+            <AdPlaceholder height={isMobile ? 100 : 120} label="Listing Banner Ad" />
+          </div>
+          <div style={{ width: '100%' }}>
             {filteredBlogs.length === 0 ? (
               <div style={{ textAlign: 'center', padding: isMobile ? '40px 20px' : '80px', border: `2px dashed ${theme.navBorder}`, borderRadius: 16 }}>
                 <FileText size={isMobile ? 36 : 48} style={{ color: '#ddd', marginBottom: 16 }} />
