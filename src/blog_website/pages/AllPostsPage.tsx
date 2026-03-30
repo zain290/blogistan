@@ -196,23 +196,26 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
   };
 
   return (
-    <div style={{ paddingTop: isMobile ? 20 : 20, paddingBottom: isMobile ? 10 : 20, paddingLeft: isMobile ? 16 : 0, paddingRight: isMobile ? 16 : 0 }}>
+    <div style={{ width: '100%' }}>
       <div
         style={{
           position: 'sticky',
           top: 0,
-          zIndex: 5,
+          zIndex: 100,
           background: theme.background,
-          paddingTop: isMobile ? 8 : 12,
+          paddingTop: isMobile ? 12 : 20,
           paddingBottom: isMobile ? 10 : 12,
           borderBottom: `1px solid ${theme.navBorder}`,
+          boxShadow: '0 4px 12px rgba(0,0,0,0.03)',
         }}
       >
         <div
           style={{
             display: 'flex',
             justifyContent: 'center',
-            margin: isMobile ? '8px auto 12px' : '10px auto 16px',
+            paddingLeft: isMobile ? 16 : 24,
+            paddingRight: isMobile ? 16 : 24,
+            marginBottom: isMobile ? 8 : 12,
           }}
         >
           <form
@@ -385,12 +388,15 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: 'easeOut' }}
+        style={{
+          paddingTop: 24,
+          paddingLeft: isMobile ? 16 : 24,
+          paddingRight: isMobile ? 16 : 24,
+          paddingBottom: isMobile ? 30 : 40,
+        }}
       >
         <div
           style={{
-            maxHeight: isMobile ? 'calc(100vh - 320px)' : 'calc(100vh - 360px)',
-            overflowY: 'auto',
-            paddingRight: 6,
             width: '100%',
             maxWidth: isMobile ? '100%' : 1180,
             margin: '0 auto',
