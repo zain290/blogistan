@@ -197,20 +197,22 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
 
   return (
     <div style={{ paddingTop: isMobile ? 20 : 20, paddingBottom: isMobile ? 10 : 20, paddingLeft: isMobile ? 16 : 0, paddingRight: isMobile ? 16 : 0 }}>
-      <motion.section
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        style={{ textAlign: 'center', marginBottom: isMobile ? 10 : 20, padding: isMobile ? '20px 0' : '20px 0' }}
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 5,
+          background: theme.background,
+          paddingTop: isMobile ? 8 : 12,
+          paddingBottom: isMobile ? 10 : 12,
+          borderBottom: `1px solid ${theme.navBorder}`,
+        }}
       >
-        <h1 style={{ fontSize: 'clamp(24px, 4vw, 54px)', fontWeight: 600, color: theme.text, maxWidth: isMobile ? '100%' : 900, margin: '0 auto 16px', letterSpacing: '-0.03em', padding: isMobile ? '0 10px' : '0' }}>
-          <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of Technology, Business and Success.
-        </h1>
-
         <div
           style={{
             display: 'flex',
             justifyContent: 'center',
-            margin: isMobile ? '16px auto 24px' : '20px auto 32px',
+            margin: isMobile ? '8px auto 12px' : '10px auto 16px',
           }}
         >
           <form
@@ -308,84 +310,75 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
           .category-scroll::-webkit-scrollbar { display: none; }
         `}</style>
         <div
-                    className="category-scroll"
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'nowrap',
-                      // FIX 1: Remove justify-content: center. 
-                      // It breaks overflow-x and hides the first items on many browsers.
-                      justifyContent: 'flex-start', 
-                      gap: isMobile ? 8 : 12,
-                      paddingTop: isMobile ? 20 : 40,
-                      paddingBottom: 0, // Added for a bit of breathing room
-                      borderTop: `1px solid ${theme.navBorder}`,
-                      
-                      // FIX 2: Use padding to "center" the content visually 
-                      // while ensuring the scroll starts at 0.
-                      paddingLeft: isMobile ? 16 : 24,
-                      paddingRight: isMobile ? 16 : 24,
-                      scrollPaddingLeft: isMobile ? 16 : 24,
-                      scrollPaddingRight: isMobile ? 16 : 24,
-                      
-                      width: '100%',
-                      maxWidth: '100%',
-                      overflowX: 'auto',
-                      overflowY: 'hidden',
-                      WebkitOverflowScrolling: 'touch',
-                      scrollbarWidth: 'none',
-                      msOverflowStyle: 'none',
-                      touchAction: 'pan-x',
-                      
-                      // FIX 3: Ensure the buttons don't shrink
-                      alignItems: 'center',
-                    }}
-                  >
-                  <motion.button 
-                    whileHover={{ scale: 1.05 }} 
-                    onClick={() => {
-                      setCategoryLoading(true);
-                      setSelectedCategory(null);
-                    }}
-                    style={{ 
-                      padding: isMobile ? '6px 14px' : '8px 20px', borderRadius: 100, 
-                      background: !selectedCategory ? theme.text : theme.orangePill, 
-                      border: `1px solid ${theme.orangeBorder}`, 
-                      cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
-                      color: !selectedCategory ? theme.white : theme.blackMuted,
-                      flexShrink: 0,
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    All
-                  </motion.button>
-        
-                  {categories.map((cat) => {
-                    const isActive = selectedCategory?.toUpperCase() === cat.label.toUpperCase();
-                    return (
-                      <motion.button 
-                        key={cat.label} 
-                        whileHover={{ scale: 1.05 }} 
-                        onClick={() => {
-                          setCategoryLoading(true);
-                          setSelectedCategory(cat.label);
-                        }}
-                        style={{ 
-                          display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 10, padding: isMobile ? '6px 14px' : '8px 20px', borderRadius: 100, 
-                          background: isActive ? theme.text : cat.bg, 
-                          border: `1px solid ${isActive ? theme.text : cat.border}`, 
-                          cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
-                          color: isActive ? theme.white : theme.blackMuted,
-                          transition: 'all 0.3s ease',
-                          flexShrink: 0,
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        <span style={{ color: isActive ? theme.white : cat.color }}>{cat.icon}</span> {cat.label}
-                      </motion.button>
-                    );
-                  })}
-                </div>
-      </motion.section>
+          className="category-scroll"
+          style={{
+            display: 'flex',
+            flexWrap: 'nowrap',
+            justifyContent: 'flex-start',
+            gap: isMobile ? 8 : 12,
+            paddingTop: isMobile ? 10 : 14,
+            paddingBottom: 6,
+            paddingLeft: isMobile ? 16 : 24,
+            paddingRight: isMobile ? 16 : 24,
+            scrollPaddingLeft: isMobile ? 16 : 24,
+            scrollPaddingRight: isMobile ? 16 : 24,
+            width: '100%',
+            maxWidth: '100%',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+            WebkitOverflowScrolling: 'touch',
+            scrollbarWidth: 'none',
+            msOverflowStyle: 'none',
+            touchAction: 'pan-x',
+            alignItems: 'center',
+          }}
+        >
+          <motion.button 
+            whileHover={{ scale: 1.05 }} 
+            onClick={() => {
+              setCategoryLoading(true);
+              setSelectedCategory(null);
+            }}
+            style={{ 
+              padding: isMobile ? '6px 14px' : '8px 20px', borderRadius: 100, 
+              background: !selectedCategory ? theme.text : theme.orangePill, 
+              border: `1px solid ${theme.orangeBorder}`, 
+              cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
+              color: !selectedCategory ? theme.white : theme.blackMuted,
+              flexShrink: 0,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            All
+          </motion.button>
+
+          {categories.map((cat) => {
+            const isActive = selectedCategory?.toUpperCase() === cat.label.toUpperCase();
+            return (
+              <motion.button 
+                key={cat.label} 
+                whileHover={{ scale: 1.05 }} 
+                onClick={() => {
+                  setCategoryLoading(true);
+                  setSelectedCategory(cat.label);
+                }}
+                style={{ 
+                  display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 10, padding: isMobile ? '6px 14px' : '8px 20px', borderRadius: 100, 
+                  background: isActive ? theme.text : cat.bg, 
+                  border: `1px solid ${isActive ? theme.text : cat.border}`, 
+                  cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
+                  color: isActive ? theme.white : theme.blackMuted,
+                  transition: 'all 0.3s ease',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <span style={{ color: isActive ? theme.white : cat.color }}>{cat.icon}</span> {cat.label}
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
 
       <motion.section
         key={searchPulseKey}
@@ -397,108 +390,33 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
           <AdPlaceholder height={isMobile ? 100 : 120} label="Listing Banner Ad" />
         </div>
 
-        <div style={{ maxWidth: isMobile ? '100%' : 1180, margin: '0 auto' }}>
-          {filteredBlogs.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: isMobile ? '40px 20px' : '80px', border: `2px dashed ${theme.navBorder}`, borderRadius: 16 }}>
-              <FileText size={isMobile ? 36 : 48} style={{ color: '#ddd', marginBottom: 16 }} />
-              <p style={{ color: theme.muted }}>
-                {normalizedSearch ? `No blogs found for "${searchTerm}".` : 'No blogs found in this category.'}
-              </p>
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : '1fr 1fr',
-                gap: isMobile ? 20 : 28,
-              }}
-            >
-              {reduceMotion ? (
-                visibleBlogs.map((b) => (
-                  <div
-                    key={b.id}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => onPostClick?.(b.id)}
-                  >
-                    <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 20, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 18 }}>
-                      <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: isMobile ? 10 : 16,
-                          left: isMobile ? 10 : 16,
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          gap: 6,
-                          zIndex: 10,
-                        }}
-                      >
-                        {b.category ? b.category.split(',').map((cat, index) => {
-                          const displayLabel = normalizeCategory(cat);
-                          return (
-                            <span
-                              key={`${b.id}-${index}`}
-                              style={{
-                                background: theme.blackAlpha,
-                                backdropFilter: 'blur(4px)',
-                                padding: isMobile ? '3px 8px' : '5px 12px',
-                                borderRadius: 100,
-                                fontSize: isMobile ? 8 : 10,
-                                fontWeight: 500,
-                                color: theme.white,
-                                letterSpacing: '0.05em',
-                                boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                              }}
-                            >
-                              {displayLabel}
-                            </span>
-                          );
-                        }) : (
-                          <span
-                            style={{
-                              background: theme.blackAlpha,
-                              backdropFilter: 'blur(4px)',
-                              padding: isMobile ? '3px 8px' : '5px 12px',
-                              borderRadius: 100,
-                              fontSize: isMobile ? 8 : 10,
-                              fontWeight: 500,
-                              color: theme.white,
-                              letterSpacing: '0.05em',
-                            }}
-                          >
-                            GENERAL
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ position: 'absolute', bottom: isMobile ? 10 : 14, right: isMobile ? 10 : 14, background: theme.blackAlpha, color: theme.white, padding: isMobile ? '4px 8px' : '6px 12px', borderRadius: 100, fontSize: isMobile ? 9 : 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)' }}>
-                        <Clock size={isMobile ? 10 : 14} /> 3 MIN
-                      </div>
-                    </div>
-                    <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: isMobile ? 8 : 12, width: '100%' }}>
-                      <p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
-                        By Zain - {new Date(b.created_at).toLocaleDateString()}
-                      </p>
-                      <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
-                        <IoHeart size={14} /> {b.likes ?? 0}
-                      </span>
-                    </div>
-                    <p style={{ color: theme.muted, fontSize: isMobile ? 13 : 14, lineHeight: 1.5 }}>
-                      {b.excerpt}
-                      {b.content && b.content.split(/\s+/).length > 6 ? '...' : ''}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <AnimatePresence mode="popLayout">
-                  {visibleBlogs.map((b) => (
-                    <motion.div
-                      layout
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.9 }}
+        <div
+          style={{
+            maxHeight: isMobile ? 'calc(100vh - 320px)' : 'calc(100vh - 360px)',
+            overflowY: 'auto',
+            paddingRight: 6,
+          }}
+        >
+          <div style={{ maxWidth: isMobile ? '100%' : 1180, margin: '0 auto' }}>
+            {filteredBlogs.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: isMobile ? '40px 20px' : '80px', border: `2px dashed ${theme.navBorder}`, borderRadius: 16 }}>
+                <FileText size={isMobile ? 36 : 48} style={{ color: '#ddd', marginBottom: 16 }} />
+                <p style={{ color: theme.muted }}>
+                  {normalizedSearch ? `No blogs found for "${searchTerm}".` : 'No blogs found in this category.'}
+                </p>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : '1fr 1fr',
+                  gap: isMobile ? 20 : 28,
+                }}
+              >
+                {reduceMotion ? (
+                  visibleBlogs.map((b) => (
+                    <div
                       key={b.id}
-                      whileHover={{ y: -6 }}
                       style={{ cursor: 'pointer' }}
                       onClick={() => onPostClick?.(b.id)}
                     >
@@ -569,52 +487,135 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                         {b.excerpt}
                         {b.content && b.content.split(/\s+/).length > 6 ? '...' : ''}
                       </p>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              )}
+                    </div>
+                  ))
+                ) : (
+                  <AnimatePresence mode="popLayout">
+                    {visibleBlogs.map((b) => (
+                      <motion.div
+                        layout
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.9 }}
+                        key={b.id}
+                        whileHover={{ y: -6 }}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => onPostClick?.(b.id)}
+                      >
+                        <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 20, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 18 }}>
+                          <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          <div
+                            style={{
+                              position: 'absolute',
+                              top: isMobile ? 10 : 16,
+                              left: isMobile ? 10 : 16,
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              gap: 6,
+                              zIndex: 10,
+                            }}
+                          >
+                            {b.category ? b.category.split(',').map((cat, index) => {
+                              const displayLabel = normalizeCategory(cat);
+                              return (
+                                <span
+                                  key={`${b.id}-${index}`}
+                                  style={{
+                                    background: theme.blackAlpha,
+                                    backdropFilter: 'blur(4px)',
+                                    padding: isMobile ? '3px 8px' : '5px 12px',
+                                    borderRadius: 100,
+                                    fontSize: isMobile ? 8 : 10,
+                                    fontWeight: 500,
+                                    color: theme.white,
+                                    letterSpacing: '0.05em',
+                                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                                  }}
+                                >
+                                  {displayLabel}
+                                </span>
+                              );
+                            }) : (
+                              <span
+                                style={{
+                                  background: theme.blackAlpha,
+                                  backdropFilter: 'blur(4px)',
+                                  padding: isMobile ? '3px 8px' : '5px 12px',
+                                  borderRadius: 100,
+                                  fontSize: isMobile ? 8 : 10,
+                                  fontWeight: 500,
+                                  color: theme.white,
+                                  letterSpacing: '0.05em',
+                                }}
+                              >
+                                GENERAL
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ position: 'absolute', bottom: isMobile ? 10 : 14, right: isMobile ? 10 : 14, background: theme.blackAlpha, color: theme.white, padding: isMobile ? '4px 8px' : '6px 12px', borderRadius: 100, fontSize: isMobile ? 9 : 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)' }}>
+                            <Clock size={isMobile ? 10 : 14} /> 3 MIN
+                          </div>
+                        </div>
+                        <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: isMobile ? 8 : 12, width: '100%' }}>
+                          <p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
+                            By Zain - {new Date(b.created_at).toLocaleDateString()}
+                          </p>
+                          <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+                            <IoHeart size={14} /> {b.likes ?? 0}
+                          </span>
+                        </div>
+                        <p style={{ color: theme.muted, fontSize: isMobile ? 13 : 14, lineHeight: 1.5 }}>
+                          {b.excerpt}
+                          {b.content && b.content.split(/\s+/).length > 6 ? '...' : ''}
+                        </p>
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
+                )}
+              </div>
+            )}
+          </div>
+
+          {filteredBlogs.length > 0 && hasMore && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: isMobile ? 28 : 36 }}>
+              <motion.button
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={async () => {
+                  if (loadingMore) return;
+                  setLoadingMore(true);
+                  try {
+                    const offset = blogs.length;
+                    const res = await fetch(`/api/blogs?compact=1&limit=${BLOGS_BATCH_SIZE}&offset=${offset}`);
+                    if (!res.ok) throw new Error('Failed to load more');
+                    const data = await res.json();
+                    const rows = Array.isArray(data) ? data : [];
+                    setBlogs((prev) => [...prev, ...rows]);
+                    if (rows.length < BLOGS_BATCH_SIZE) setHasMore(false);
+                  } catch (e) {
+                    console.error(e);
+                  } finally {
+                    setLoadingMore(false);
+                  }
+                }}
+                style={{
+                  padding: isMobile ? '10px 22px' : '12px 28px',
+                  borderRadius: 999,
+                  border: `1px solid ${theme.orangeBorder}`,
+                  background: theme.text,
+                  color: theme.white,
+                  fontSize: isMobile ? 12 : 14,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {loadingMore ? 'Loading...' : 'Show More'}
+              </motion.button>
             </div>
           )}
         </div>
       </motion.section>
-
-      {filteredBlogs.length > 0 && hasMore && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: isMobile ? 28 : 36 }}>
-          <motion.button
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={async () => {
-              if (loadingMore) return;
-              setLoadingMore(true);
-              try {
-                const offset = blogs.length;
-                const res = await fetch(`/api/blogs?compact=1&limit=${BLOGS_BATCH_SIZE}&offset=${offset}`);
-                if (!res.ok) throw new Error('Failed to load more');
-                const data = await res.json();
-                const rows = Array.isArray(data) ? data : [];
-                setBlogs((prev) => [...prev, ...rows]);
-                if (rows.length < BLOGS_BATCH_SIZE) setHasMore(false);
-              } catch (e) {
-                console.error(e);
-              } finally {
-                setLoadingMore(false);
-              }
-            }}
-            style={{
-              padding: isMobile ? '10px 22px' : '12px 28px',
-              borderRadius: 999,
-              border: `1px solid ${theme.orangeBorder}`,
-              background: theme.text,
-              color: theme.white,
-              fontSize: isMobile ? 12 : 14,
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            {loadingMore ? 'Loading...' : 'Show More'}
-          </motion.button>
-        </div>
-      )}
     </div>
   );
 }
