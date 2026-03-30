@@ -7,6 +7,7 @@ import LottieLoader from '../components/LottieLoader';
 
 export default function ContactPage() {
   const { theme } = useContext(ThemeContext);
+  const contactEmail = 'iblogistanpak.com@gmail.com';
   
   // Responsive state
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -65,18 +66,26 @@ export default function ContactPage() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setLoading(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const subject = formData.subject?.trim() || 'New Contact Message';
+      const body = [
+        `Name: ${formData.name || 'Anonymous'}`,
+        `Email: ${formData.email || 'Not provided'}`,
+        '',
+        formData.message,
+      ].join('\n');
+      const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(contactEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      const opened = window.open(gmailUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        window.location.href = `mailto:${contactEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      }
       setSubmitted(true);
       setFormData({ name: '', email: '', subject: '', message: '' });
       setTimeout(() => setSubmitted(false), 3000);
     } catch (error) {
       console.error('Submission failed:', error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -177,7 +186,7 @@ export default function ContactPage() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             style={{
-              backgroundColor: theme.whiteAlt || '#ffffff',
+              backgroundColor: 'transparent',
               borderRadius: isMobile ? 20 : 32,
               padding: isMobile ? '24px' : '50px',
               border: `1px solid ${theme.grayBorderSoft || '#eee'}`
