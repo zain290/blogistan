@@ -199,14 +199,10 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
     <div style={{ width: '100%' }}>
       <div
         style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 100,
+          position: 'static',
           background: theme.background,
           paddingTop: isMobile ? 12 : 20,
           paddingBottom: isMobile ? 10 : 12,
-          borderBottom: `1px solid ${theme.navBorder}`,
-          boxShadow: '0 4px 12px rgba(0,0,0,0.03)',
         }}
       >
         <div
