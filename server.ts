@@ -2,6 +2,10 @@ import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import dotenv from 'dotenv';
+import { fileURLToPath } from "url";
+import fs from "fs/promises";
+import crypto from "crypto";
+import sharp from "sharp";
 
 
 // Load .env in local development so `process.env` matches hosted environments
@@ -24,8 +28,59 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
  * This stores our generated blogs so they persist across sessions.
  */
 import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, DB_PATH } from './src/db';
-import { fileURLToPath } from "url";
 console.log('Using MySQL DB at:', DB_PATH);
+
+const UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads");
+const UPLOADS_PUBLIC_PREFIX = "/uploads/";
+
+async function ensureUploadsDir() {
+  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+}
+
+function looksLikeBase64(payload: string) {
+  if (!payload) return false;
+  if (payload.startsWith("data:image/")) return true;
+  if (payload.startsWith("http://") || payload.startsWith("https://")) return false;
+  if (payload.startsWith(UPLOADS_PUBLIC_PREFIX)) return false;
+  if (payload.startsWith("images/") || payload.startsWith("/images/")) return false;
+  const trimmed = payload.trim();
+  if (trimmed.length < 200) return false;
+  return /^[A-Za-z0-9+/=\s]+$/.test(trimmed);
+}
+
+function extractBase64Payload(payload: string) {
+  if (!payload) return null;
+  if (payload.startsWith("data:image/")) {
+    const match = payload.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
+    if (!match) return null;
+    return { mime: match[1], data: match[2] };
+  }
+  if (looksLikeBase64(payload)) {
+    return { mime: "image/jpeg", data: payload.trim() };
+  }
+  return null;
+}
+
+async function storeImageFromBase64(input: string, label: string) {
+  const extracted = extractBase64Payload(input);
+  if (!extracted) return input;
+
+  await ensureUploadsDir();
+  const buffer = Buffer.from(extracted.data, "base64");
+  if (!buffer.length) return input;
+
+  const safeLabel = label.replace(/[^a-zA-Z0-9-_]+/g, "-").slice(0, 24) || "blog";
+  const filename = `${safeLabel}-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.webp`;
+  const outputPath = path.join(UPLOADS_DIR, filename);
+
+  await sharp(buffer)
+    .rotate()
+    .resize({ width: 1200, withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toFile(outputPath);
+
+  return `${UPLOADS_PUBLIC_PREFIX}${filename}`;
+}
 
 /**
  * SERVER INITIALIZATION
@@ -63,8 +118,9 @@ async function startServer() {
 
   
 
-  // Middleware to parse JSON bodies. 
-  // We set a high limit (50mb) because we upload base64 image data.
+  // Middleware to parse JSON bodies.
+  // We keep a high limit (50mb) so legacy base64 payloads still parse,
+  // even though we now store images on disk.
   app.use(express.json({ limit: '50mb' }));
 
   // Route separation: protect the AI-admin UI under /ai, expose public blog under /blog_website
@@ -202,6 +258,11 @@ app.use('/ai', (req, res, next) => {
   
 });
 
+  // Serve uploaded images as public assets
+  await ensureUploadsDir();
+  console.log(`Uploads directory ready at: ${UPLOADS_DIR}`);
+  app.use(UPLOADS_PUBLIC_PREFIX, express.static(UPLOADS_DIR, { maxAge: "7d", fallthrough: false }));
+
   // Also accept the camelCase path `/blogWebsite` and redirect it to `/blog_website` (public)
   app.get(/^\/blogWebsite(\/.*)?$/, (req, res) => {
     const rest = req.path.replace(/^\/blogWebsite/, '');
@@ -257,6 +318,12 @@ app.post('/api/generate', async (req, res) => {
     imageUrl = generateImageFallback(topic);
   }
 
+  try {
+    imageUrl = await storeImageFromBase64(imageUrl, `gen-${topic || "blog"}`);
+  } catch (err) {
+    console.warn("Image processing failed; returning original image data:", err);
+  }
+
   return res.json({ ...content, imageUrl });
 });
 
@@ -270,16 +337,31 @@ app.post('/api/generate', async (req, res) => {
     if (!title || !topic) return res.status(400).json({ error: 'Missing title or topic' });
     try {
       if (isAdminAuthed(req)) {
-        const imageUrl = await generateBlogImage(topic, title, style || 'photographic');
+        let imageUrl = await generateBlogImage(topic, title, style || 'photographic');
+        try {
+          imageUrl = await storeImageFromBase64(imageUrl, `regen-${title}`);
+        } catch (err) {
+          console.warn("Image processing failed; returning original image data:", err);
+        }
         return res.json({ imageUrl });
       } else {
         console.warn('Not authenticated, using image fallback');
-        const imageUrl = generateImageFallback(topic);
+        let imageUrl = generateImageFallback(topic);
+        try {
+          imageUrl = await storeImageFromBase64(imageUrl, `fallback-${topic}`);
+        } catch (err) {
+          console.warn("Image processing failed; returning original image data:", err);
+        }
         return res.json({ imageUrl });
       }
     } catch (err: any) {
       console.warn('Image generation failed, using fallback:', err?.message);
-      const imageUrl = generateImageFallback(topic);
+      let imageUrl = generateImageFallback(topic);
+      try {
+        imageUrl = await storeImageFromBase64(imageUrl, `fallback-${topic}`);
+      } catch (err2) {
+        console.warn("Image processing failed; returning original image data:", err2);
+      }
       return res.json({ imageUrl });
     }
   });
@@ -330,8 +412,11 @@ app.post('/api/generate', async (req, res) => {
   if (!isAdminAuthed(req)) {
     return res.status(401).json({ error: 'Authentication required' });
   }
-    const { topic, content, seoData, imageUrl, category, sources } = req.body;
+    let { topic, content, seoData, imageUrl, category, sources } = req.body;
     try {
+      if (imageUrl) {
+        imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`);
+      }
       const id = await insertBlog({
         topic,
         content,
@@ -352,11 +437,14 @@ app.post('/api/generate', async (req, res) => {
     if (!isAdminAuthed(req)) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    const { topic, content, seoData, imageUrl, category, scheduledFor, sources } = req.body;
+    let { topic, content, seoData, imageUrl, category, scheduledFor, sources } = req.body;
     if (!topic || !content || !seoData || !scheduledFor) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     try {
+      if (imageUrl) {
+        imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`);
+      }
       const id = await insertSchedule({
         topic,
         content,
@@ -404,8 +492,11 @@ app.post('/api/generate', async (req, res) => {
     }
     const id = Number(req.params.id);
     if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-    const { topic, content, seoData, imageUrl, category, scheduledFor, status, sources } = req.body;
+    let { topic, content, seoData, imageUrl, category, scheduledFor, status, sources } = req.body;
     try {
+      if (imageUrl) {
+        imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`);
+      }
       const updated = await updateScheduleById(id, {
         topic,
         content,
@@ -417,7 +508,7 @@ app.post('/api/generate', async (req, res) => {
         status,
       });
       if (!updated) return res.status(404).json({ error: 'Not found' });
-      return res.json({ success: true });
+      return res.json({ success: true, imageUrl });
     } catch (error) {
       console.error('Schedule update error:', error);
       return res.status(500).json({ error: 'Failed to update schedule' });
@@ -627,9 +718,12 @@ app.post('/api/generate', async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-      const { topic, content, seoData, imageUrl, category, sources } = req.body;
+      let { topic, content, seoData, imageUrl, category, sources } = req.body;
       if (!topic || !content || !seoData) {
         return res.status(400).json({ error: 'Missing required fields' });
+      }
+      if (imageUrl) {
+        imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`);
       }
       const updated = await updateBlogById(id, {
         topic,
@@ -640,7 +734,7 @@ app.post('/api/generate', async (req, res) => {
         sources_json: sources ? JSON.stringify(sources) : null,
       });
       if (!updated) return res.status(404).json({ error: 'Not found' });
-      return res.json({ success: true });
+      return res.json({ success: true, imageUrl });
     } catch (error) {
       console.error('Failed to update blog:', error);
       return res.status(500).json({ error: 'Failed to update blog' });

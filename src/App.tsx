@@ -8,7 +8,6 @@ import {
   Search, 
   PenTool, 
   Image as ImageIcon, 
-  Download, 
   Upload, 
   Edit3, 
   Check, 
@@ -24,8 +23,6 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Markdown from 'react-markdown';
-import { jsPDF } from 'jspdf';
-import html2canvas from 'html2canvas';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -220,7 +217,6 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  const blogRef = useRef<HTMLDivElement>(null); // Reference to the blog container for PDF export
   const manualImageInputRef = useRef<HTMLInputElement>(null);
 
   /**
@@ -350,115 +346,6 @@ export default function App() {
     }
   };
 
-  /**
-   * FEATURE: DOWNLOAD PDF & JSON
-   * Generates a multi-page PDF and a separate JSON file as requested.
-   */
-  const handleDownloadAll = async () => {
-    if (!blogRef.current || !blog) return;
-    
-    setLoading(true); // Show loading while generating PDF
-    
-    try {
-      // 1. GENERATE PDF
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 10;
-      const contentWidth = pageWidth - (margin * 2);
-
-      // PAGE 1: The Visual Blog
-      const canvas = await html2canvas(blogRef.current as HTMLElement, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        onclone: (clonedDoc) => {
-          const styleTags = clonedDoc.getElementsByTagName('style');
-          for (let i = 0; i < styleTags.length; i++) {
-            try {
-              styleTags[i].innerHTML = styleTags[i].innerHTML
-                .replace(/oklch\([^)]+\)/g, '#71717a')
-                .replace(/oklab\([^)]+\)/g, '#71717a');
-            } catch (e) { }
-          }
-
-          const blogEl = clonedDoc.querySelector('[data-pdf-target="true"]');
-          if (blogEl) {
-            (blogEl as HTMLElement).classList.add('pdf-safe');
-            const allElements = blogEl.querySelectorAll('*');
-            allElements.forEach((el: any) => {
-              const style = el.style;
-              if (style.color && (style.color.includes('okl') || style.color.includes('oklab'))) style.color = '#1a1a1a';
-              if (style.backgroundColor && (style.backgroundColor.includes('okl') || style.backgroundColor.includes('oklab'))) style.backgroundColor = '#ffffff';
-              if (style.borderColor && (style.borderColor.includes('okl') || style.borderColor.includes('oklab'))) style.borderColor = '#e5e7eb';
-            });
-          }
-        }
-      } as any);
-      
-      const imgData = canvas.toDataURL('image/jpeg', 0.8);
-      const imgProps = pdf.getImageProperties(imgData);
-      const pdfImgHeight = (imgProps.height * contentWidth) / imgProps.width;
-      
-      pdf.addImage(imgData, 'JPEG', margin, margin, contentWidth, pdfImgHeight);
-
-      // PAGE 2: Metadata
-      pdf.addPage();
-      pdf.setFontSize(22);
-      pdf.setTextColor(5, 150, 105);
-      pdf.text('Blog Metadata Summary', margin, 20);
-      
-      pdf.setFontSize(16);
-      pdf.setTextColor(0, 0, 0);
-      pdf.text(`Title: ${blog.title}`, margin, 40, { maxWidth: contentWidth });
-      
-      pdf.setFontSize(12);
-      pdf.setTextColor(100, 100, 100);
-      pdf.text('Trending Keywords:', margin, 60);
-      pdf.setFontSize(10);
-      pdf.text(blog.seo.trendingKeywords.join(', '), margin, 68, { maxWidth: contentWidth });
-      
-      pdf.setFontSize(12);
-      pdf.text('Related Topics:', margin, 85);
-      pdf.setFontSize(10);
-      pdf.text(blog.seo.relatedTopics.join(', '), margin, 93, { maxWidth: contentWidth });
-      
-      pdf.setFontSize(12);
-      pdf.text('Search Volume Insights:', margin, 110);
-      pdf.setFontSize(10);
-      pdf.setFont('helvetica', 'italic');
-      pdf.text(blog.seo.searchVolumeInsights, margin, 118, { maxWidth: contentWidth });
-
-      // PAGE 3: Raw JSON
-      pdf.addPage();
-      pdf.setFont('courier', 'normal');
-      pdf.setFontSize(14);
-      pdf.setTextColor(0, 0, 0);
-      pdf.text('Raw Integration JSON', margin, 20);
-      
-      pdf.setFontSize(8);
-      const jsonLines = pdf.splitTextToSize(JSON.stringify(blog, null, 2), contentWidth);
-      pdf.text(jsonLines, margin, 30);
-
-      pdf.save(`${blog.title.replace(/\s+/g, '_').toLowerCase()}_complete.pdf`);
-
-      const jsonString = JSON.stringify(blog, null, 2);
-      const blobData = new Blob([jsonString], { type: 'application/json' });
-      const url = URL.createObjectURL(blobData);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${blog.title.replace(/\s+/g, '_').toLowerCase()}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-
-    } catch (error) {
-      console.error("Download failed:", error);
-      alert("Failed to generate downloads. Check console for details.");
-    } finally {
-      setLoading(false);
-    }
-  };
   // catagories 
 
   const parseAndValidateCategories = (raw: string): { categories: string[] } | { error: string } => {
@@ -531,6 +418,18 @@ export default function App() {
     const parsed = new Date(normalized);
     if (Number.isNaN(parsed.getTime())) return value;
     return parsed.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  };
+
+  const resolveImageUrl = (url?: string | null) => {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'undefined') return '';
+    if (trimmed.startsWith('data:image/')) return trimmed;
+    try {
+      return new URL(trimmed, window.location.origin).toString();
+    } catch {
+      return trimmed;
+    }
   };
 
   const toMysqlLocalDateTime = (localValue: string) => {
@@ -905,7 +804,7 @@ export default function App() {
     const contentWithSources = appendSourceCitation(blog.content, sources);
     setIsScheduling(true);
     try {
-      await fetch(`/api/schedules/${viewingScheduleId}`, {
+      const response = await fetch(`/api/schedules/${viewingScheduleId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -918,6 +817,16 @@ export default function App() {
           sources,
         }),
       });
+      const data = await response.json().catch(() => ({}));
+      const storedImageUrl = typeof data.imageUrl === 'string' && data.imageUrl.trim()
+        ? data.imageUrl
+        : blog.imageUrl;
+      setBlog((prev) => (prev ? { ...prev, imageUrl: storedImageUrl } : prev));
+      setScheduledBlogs((prev) =>
+        prev.map((entry) =>
+          entry.id === viewingScheduleId ? { ...entry, imageUrl: storedImageUrl } : entry
+        )
+      );
       await fetchScheduledBlogs();
     } catch (error) {
       console.error('Schedule update failed:', error);
@@ -1159,8 +1068,13 @@ const handleUpload = async () => {
         }),
       });
       if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const storedImageUrl = typeof data.imageUrl === 'string' && data.imageUrl.trim()
+          ? data.imageUrl
+          : blog.imageUrl;
         setUpdateSuccess(true);
         setTimeout(() => setUpdateSuccess(false), 3000);
+        setBlog((prev) => (prev ? { ...prev, imageUrl: storedImageUrl } : prev));
         setSavedBlogs((prev) =>
           prev.map((b) =>
             b.id === selectedBlogId
@@ -1169,7 +1083,7 @@ const handleUpload = async () => {
                   topic: blog.title,
                   content: applyHardBreaksOutsideCode(contentWithSources),
                   seo_data: JSON.stringify(blog.seo),
-                  image_url: blog.imageUrl,
+                  image_url: storedImageUrl,
                   category: selectedBlogCategory,
                   sources_json: JSON.stringify(sources),
                 }
@@ -1395,16 +1309,6 @@ const handleUpload = async () => {
                   {updateSuccess ? 'Updated' : 'Update'}
                 </button>
               )}
-              {viewingScheduleId === null && (
-                <button 
-                  onClick={handleDownloadAll}
-                  disabled={loading}
-                  className="flex items-center gap-2 px-4 py-2 bg-black text-white rounded-full text-sm font-medium hover:bg-zinc-800 transition-all active:scale-95 disabled:opacity-50"
-                >
-                  {loading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-                  Export All
-                </button>
-              )}
               <button 
                 onClick={handleOpenUploadOptions}
                 disabled={uploading}
@@ -1551,10 +1455,10 @@ const handleUpload = async () => {
                       whileHover={{ y: -4 }}
                       className="bg-white border border-black/5 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all group"
                     >
-                      {b.image_url && (
+                      {resolveImageUrl(b.image_url) && (
                         <div className="aspect-video overflow-hidden">
                           <img 
-                            src={b.image_url} 
+                            src={resolveImageUrl(b.image_url)} 
                             alt={b.topic} 
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
@@ -1799,11 +1703,11 @@ const handleUpload = async () => {
               </div>
 
               <div className="lg:col-span-6 space-y-6">
-                {manualImageUrl.trim() ? (
+                {resolveImageUrl(manualImageUrl) ? (
                   <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg">
                     <div className="aspect-video overflow-hidden rounded-2xl bg-zinc-100">
                       <img
-                        src={manualImageUrl.trim()}
+                        src={resolveImageUrl(manualImageUrl)}
                         alt={manualTopic || 'Manual blog cover'}
                         className="w-full h-full object-cover"
                         referrerPolicy="no-referrer"
@@ -2001,15 +1905,11 @@ const handleUpload = async () => {
                   </button>
                 </motion.form>
               ) : (
-                <div 
-                  ref={blogRef}
-                  data-pdf-target="true"
-                  className="bg-white p-8 md:p-12 rounded-3xl border border-black/5 shadow-xl space-y-8"
-                >
+                <div className="bg-white p-8 md:p-12 rounded-3xl border border-black/5 shadow-xl space-y-8">
                   <div className="relative group/img">
-                    {blog.imageUrl && (
+                    {resolveImageUrl(blog.imageUrl) && (
                       <img 
-                        src={blog.imageUrl} 
+                        src={resolveImageUrl(blog.imageUrl)} 
                         alt={blog.title}
                         className={cn(
                           "w-full aspect-video object-cover rounded-2xl shadow-lg transition-opacity",
