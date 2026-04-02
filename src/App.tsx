@@ -602,7 +602,21 @@ export default function App() {
     }
     for (const entry of incoming) {
       const prev = map.get(entry.id);
-      map.set(entry.id, prev ? { ...prev, ...entry } : entry);
+      if (!prev) {
+        map.set(entry.id, entry);
+        continue;
+      }
+      const merged: ScheduleEntry = {
+        ...prev,
+        ...Object.keys(entry).reduce((acc, key) => {
+          const value = (entry as any)[key];
+          if (value !== undefined && value !== null) {
+            (acc as any)[key] = value;
+          }
+          return acc;
+        }, {} as Partial<ScheduleEntry>),
+      };
+      map.set(entry.id, merged);
     }
     return Array.from(map.values());
   };
@@ -614,14 +628,24 @@ export default function App() {
       if (!res.ok) return;
       const data = await res.json();
       const normalized = (data || []).map(normalizeSchedule);
-      const hadExisting = reset && scheduledBlogs.length > 0;
+      let nextList: ScheduleEntry[] = [];
       if (reset) {
-        setScheduledBlogs((prev) => mergeSchedulesById(prev, normalized));
+        setScheduledBlogs((prev) => {
+          nextList = mergeSchedulesById(prev, normalized);
+          return nextList;
+        });
       } else {
-        setScheduledBlogs((prev) => [...prev, ...normalized]);
+        setScheduledBlogs((prev) => {
+          nextList = [...prev, ...normalized];
+          return nextList;
+        });
       }
-      setQueueHasMore((prev) => (hadExisting ? prev : normalized.length === QUEUE_PAGE_SIZE));
-      return (reset ? mergeSchedulesById(scheduledBlogs, normalized) : [...scheduledBlogs, ...normalized]) as ScheduleEntry[];
+      if (reset && scheduledBlogs.length > 0) {
+        setQueueHasMore((prev) => prev);
+      } else {
+        setQueueHasMore(normalized.length === QUEUE_PAGE_SIZE);
+      }
+      return nextList as ScheduleEntry[];
     } catch (error) {
       console.error('Failed to fetch schedules:', error);
     }
@@ -1155,8 +1179,12 @@ const handleUpload = async () => {
     return [...scheduledBlogs].sort((a, b) => {
       const timeA = new Date(a.scheduledFor).getTime();
       const timeB = new Date(b.scheduledFor).getTime();
-      if (Number.isNaN(timeA) || Number.isNaN(timeB)) return 0;
-      return timeB - timeA;
+      if (Number.isNaN(timeA) || Number.isNaN(timeB)) {
+        return (b.id || 0) - (a.id || 0);
+      }
+      const byTime = timeB - timeA;
+      if (byTime !== 0) return byTime;
+      return (b.id || 0) - (a.id || 0);
     });
   }, [scheduledBlogs]);
 
