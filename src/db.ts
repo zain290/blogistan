@@ -383,9 +383,15 @@ export async function publishDueSchedules(
     );
     const due = rows as ScheduleRow[];
     for (const entry of due) {
-      const mappedImageUrl = mapImageUrl
-        ? await mapImageUrl(entry)
-        : entry.image_url || null;
+      let mappedImageUrl = entry.image_url || null;
+      if (mapImageUrl) {
+        try {
+          mappedImageUrl = await mapImageUrl(entry);
+        } catch (err) {
+          console.warn('Schedule image mapping failed, using original image:', err);
+          mappedImageUrl = entry.image_url || null;
+        }
+      }
       const [result] = await conn.execute<mysql.ResultSetHeader>(
         'INSERT INTO blogs (schedule_id, topic, content, seo_data, image_url, category, sources_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [entry.id ?? null, entry.topic, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, entry.likes ?? 0]

@@ -30,6 +30,13 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
 import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, DB_PATH } from './src/db';
 console.log('Using MySQL DB at:', DB_PATH);
 
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled Rejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+});
+
 const UPLOADS_ROOT = path.resolve(process.cwd(), "public", "uploads");
 const BLOG_UPLOADS_DIR = path.join(UPLOADS_ROOT, "blogs");
 const SCHEDULE_UPLOADS_DIR = path.join(UPLOADS_ROOT, "schedules");
@@ -113,12 +120,24 @@ async function copyScheduleImageToBlog(imageUrl?: string | null) {
   if (!sourcePath) return imageUrl;
   const filename = `blog-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.webp`;
   const destPath = path.join(BLOG_UPLOADS_DIR, filename);
-  await fs.copyFile(sourcePath, destPath);
-  return `${BLOG_UPLOADS_PREFIX}${filename}`;
+  try {
+    await fs.copyFile(sourcePath, destPath);
+    return `${BLOG_UPLOADS_PREFIX}${filename}`;
+  } catch (err: any) {
+    if (err?.code !== "ENOENT") {
+      console.warn("Failed to copy schedule image to blog folder:", err);
+    }
+    return imageUrl;
+  }
 }
 
 async function mapScheduleEntryImage(entry: any) {
-  return await copyScheduleImageToBlog(entry?.image_url ?? null);
+  try {
+    return await copyScheduleImageToBlog(entry?.image_url ?? null);
+  } catch (err) {
+    console.warn("Schedule image mapping failed, using original image:", err);
+    return entry?.image_url ?? null;
+  }
 }
 
 async function storeImageFromBase64(input: string, label: string, kind: "blog" | "schedule") {
@@ -529,7 +548,11 @@ app.post('/api/generate', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required' });
     }
     try {
-      await publishDueSchedules(mapScheduleEntryImage);
+      try {
+        await publishDueSchedules(mapScheduleEntryImage);
+      } catch (err) {
+        console.warn('publishDueSchedules failed during schedules list; continuing:', err);
+      }
       const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
       const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
       const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
@@ -542,6 +565,9 @@ app.post('/api/generate', async (req, res) => {
       return res.json(schedules);
     } catch (error) {
       console.error('Schedule list error:', error);
+      if (error instanceof Error) {
+        console.error('Schedule list stack:', error.stack);
+      }
       return res.status(500).json({ error: 'Failed to fetch schedules' });
     }
   });
