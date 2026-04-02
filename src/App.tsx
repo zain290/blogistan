@@ -593,6 +593,20 @@ export default function App() {
     };
   };
 
+  const mergeSchedulesById = (existing: ScheduleEntry[], incoming: ScheduleEntry[]) => {
+    if (existing.length === 0) return incoming;
+    if (incoming.length === 0) return existing;
+    const map = new Map<number, ScheduleEntry>();
+    for (const entry of existing) {
+      map.set(entry.id, entry);
+    }
+    for (const entry of incoming) {
+      const prev = map.get(entry.id);
+      map.set(entry.id, prev ? { ...prev, ...entry } : entry);
+    }
+    return Array.from(map.values());
+  };
+
   const fetchScheduledBlogs = async (reset: boolean = true) => {
     try {
       const offset = reset ? 0 : scheduledBlogs.length;
@@ -600,13 +614,14 @@ export default function App() {
       if (!res.ok) return;
       const data = await res.json();
       const normalized = (data || []).map(normalizeSchedule);
+      const hadExisting = reset && scheduledBlogs.length > 0;
       if (reset) {
-        setScheduledBlogs(normalized);
+        setScheduledBlogs((prev) => mergeSchedulesById(prev, normalized));
       } else {
         setScheduledBlogs((prev) => [...prev, ...normalized]);
       }
-      setQueueHasMore(normalized.length === QUEUE_PAGE_SIZE);
-      return (reset ? normalized : [...scheduledBlogs, ...normalized]) as ScheduleEntry[];
+      setQueueHasMore((prev) => (hadExisting ? prev : normalized.length === QUEUE_PAGE_SIZE));
+      return (reset ? mergeSchedulesById(scheduledBlogs, normalized) : [...scheduledBlogs, ...normalized]) as ScheduleEntry[];
     } catch (error) {
       console.error('Failed to fetch schedules:', error);
     }
@@ -776,7 +791,7 @@ export default function App() {
     setScheduleError('');
   };
 
-  const handleUpdateSchedule = () => {
+  const handleUpdateSchedule = async () => {
     if (editingScheduleId === null) return;
     if (!editingScheduleTime) {
       setScheduleError('Please select a schedule time');
@@ -788,14 +803,32 @@ export default function App() {
       return;
     }
     const normalizedCategory = catResult.categories.join(', ');
-    setScheduledBlogs((prev) =>
-      prev.map((entry) =>
-        entry.id === editingScheduleId
-          ? { ...entry, scheduledFor: editingScheduleTime, category: normalizedCategory, content: editingScheduleContent }
-          : entry
-      )
-    );
-    handleCancelScheduleEdit();
+    setIsScheduling(true);
+    try {
+      await fetch(`/api/schedules/${editingScheduleId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          scheduledFor: toMysqlLocalDateTime(editingScheduleTime),
+          category: normalizedCategory,
+          content: editingScheduleContent,
+        }),
+      });
+      setScheduledBlogs((prev) =>
+        prev.map((entry) =>
+          entry.id === editingScheduleId
+            ? { ...entry, scheduledFor: editingScheduleTime, category: normalizedCategory, content: editingScheduleContent }
+            : entry
+        )
+      );
+      handleCancelScheduleEdit();
+    } catch (error) {
+      console.error('Schedule update failed:', error);
+      setScheduleError('Failed to save changes. Try again.');
+    } finally {
+      setIsScheduling(false);
+    }
   };
 
   const handleUpdateScheduledBlog = async () => {
