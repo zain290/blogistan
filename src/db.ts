@@ -48,6 +48,18 @@ type FeedbackRow = {
   message: string;
   created_at?: string;
 };
+type CrawlerSetRow = {
+  id?: number;
+  created_at?: string;
+};
+type CrawlerTopicRow = {
+  id?: number;
+  set_id: number;
+  topic: string;
+  variants_json: string;
+  source?: string | null;
+  created_at?: string;
+};
 
 // Pool for MySQL connections
 let pool: mysql.Pool | null = null;
@@ -108,6 +120,28 @@ async function initDatabase() {
       email TEXT,
       message TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS crawler_topic_sets (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS crawler_topics (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      set_id INT NOT NULL,
+      topic TEXT NOT NULL,
+      variants_json LONGTEXT NOT NULL,
+      source TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_crawler_set_id (set_id),
+      CONSTRAINT fk_crawler_set FOREIGN KEY (set_id)
+        REFERENCES crawler_topic_sets(id)
+        ON DELETE CASCADE
     )
   `);
   
@@ -304,6 +338,77 @@ export async function getAllFeedback() {
     'SELECT * FROM feedback_messages ORDER BY created_at DESC'
   );
   return rows as FeedbackRow[];
+}
+
+export async function insertCrawlerSet(topics: Array<{ topic: string; variants: string[]; source?: string | null }>) {
+  const pool = getPool();
+  const [setResult] = await pool.execute<mysql.ResultSetHeader>(
+    'INSERT INTO crawler_topic_sets () VALUES ()'
+  );
+  const setId = Number(setResult.insertId);
+
+  if (topics.length > 0) {
+    const values: any[] = [];
+    const placeholders = topics
+      .map(() => '(?, ?, ?, ?)')
+      .join(',');
+    for (const item of topics) {
+      values.push(setId);
+      values.push(item.topic);
+      values.push(JSON.stringify(item.variants || []));
+      values.push(item.source || null);
+    }
+    await pool.execute(
+      `INSERT INTO crawler_topics (set_id, topic, variants_json, source) VALUES ${placeholders}`,
+      values
+    );
+  }
+
+  return setId;
+}
+
+export async function getCrawlerSets() {
+  const pool = getPool();
+  const [setRows] = await pool.execute<mysql.RowDataPacket[]>(
+    'SELECT id, created_at FROM crawler_topic_sets ORDER BY created_at DESC'
+  );
+  const sets = setRows as CrawlerSetRow[];
+  if (sets.length === 0) return [];
+
+  const ids = sets.map((s) => s.id).filter((id): id is number => typeof id === 'number');
+  const placeholders = ids.map(() => '?').join(',');
+  const [topicRows] = await pool.execute<mysql.RowDataPacket[]>(
+    `SELECT id, set_id, topic, variants_json, source, created_at
+     FROM crawler_topics
+     WHERE set_id IN (${placeholders})
+     ORDER BY id ASC`,
+    ids
+  );
+  const topics = topicRows as CrawlerTopicRow[];
+  const bySet = new Map<number, CrawlerTopicRow[]>();
+  for (const topic of topics) {
+    if (!bySet.has(topic.set_id)) bySet.set(topic.set_id, []);
+    bySet.get(topic.set_id)!.push(topic);
+  }
+  return sets.map((set) => ({
+    id: set.id!,
+    created_at: set.created_at,
+    topics: (bySet.get(set.id!) || []).map((t) => ({
+      id: t.id!,
+      topic: t.topic,
+      variants: JSON.parse(t.variants_json || '[]'),
+      source: t.source || null,
+    })),
+  }));
+}
+
+export async function deleteCrawlerSet(id: number) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    'DELETE FROM crawler_topic_sets WHERE id = ?',
+    [id]
+  );
+  return result.affectedRows > 0;
 }
 
 export async function getAllSchedules() {

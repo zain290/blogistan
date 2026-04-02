@@ -141,6 +141,16 @@ export default function App() {
     message: string;
     created_at?: string;
   }
+  interface CrawlerTopicItem {
+    topic: string;
+    variants: string[];
+    source?: string | null;
+  }
+  interface CrawlerSet {
+    id: number;
+    created_at?: string;
+    topics: CrawlerTopicItem[];
+  }
   // --- STATE MANAGEMENT ---
   const [topic, setTopic] = useState(''); // User's input topic
   const [loading, setLoading] = useState(false); // Global loading state
@@ -206,8 +216,12 @@ export default function App() {
   const [isScheduling, setIsScheduling] = useState(false);
   const [crawlerUrls, setCrawlerUrls] = useState('');
   const [crawlerLoading, setCrawlerLoading] = useState(false);
-  const [crawlerOutput, setCrawlerOutput] = useState('');
+  const [crawlerResults, setCrawlerResults] = useState<CrawlerTopicItem[]>([]);
   const [crawlerError, setCrawlerError] = useState('');
+  const [crawlerSaving, setCrawlerSaving] = useState(false);
+  const [crawlerSets, setCrawlerSets] = useState<CrawlerSet[]>([]);
+  const [crawlerSetsLoading, setCrawlerSetsLoading] = useState(false);
+  const [crawlerDeletingId, setCrawlerDeletingId] = useState<number | null>(null);
   const blogImageInputRef = useRef<HTMLInputElement>(null);
   const navigationTimeoutRef = useRef<number | null>(null);
 
@@ -288,6 +302,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    fetchCrawlerSets();
+  }, []);
+
+  useEffect(() => {
     scheduledBlogsRef.current = scheduledBlogs;
   }, [scheduledBlogs]);
 
@@ -302,32 +320,24 @@ export default function App() {
       .filter(Boolean)
       .slice(0, 6);
 
-  const formatCrawlerNarrative = (data: any) => {
-    if (data?.narrative) return String(data.narrative);
+  const normalizeCrawlerResults = (data: any): CrawlerTopicItem[] => {
     const topics = Array.isArray(data?.topics) ? data.topics : [];
-    if (topics.length === 0) return '';
-    const lines: string[] = [`Here are ${topics.length} trending topics I found:`];
-    topics.forEach((item: any, idx: number) => {
-      lines.push(`${idx + 1}. Original topic: ${item?.topic || 'Untitled topic'}`);
-      const variants = Array.isArray(item?.variants) ? item.variants : [];
-      if (variants.length) {
-        lines.push(`Rephrased: ${variants.join(' | ')}`);
-      }
-      if (item?.source) {
-        lines.push(`Source: ${item.source}`);
-      }
-    });
-    if (data?.summary) {
-      lines.push(`Summary: ${data.summary}`);
-    }
-    return lines.join('\n');
+    return topics
+      .map((item: any) => ({
+        topic: String(item?.topic || '').trim(),
+        variants: Array.isArray(item?.variants)
+          ? item.variants.map((v: any) => String(v || '').trim()).filter(Boolean).slice(0, 3)
+          : [],
+        source: item?.source ? String(item.source).trim() : null,
+      }))
+      .filter((item: CrawlerTopicItem) => item.topic);
   };
 
   const handleCrawler = async () => {
     if (crawlerLoading) return;
     setCrawlerLoading(true);
     setCrawlerError('');
-    setCrawlerOutput('');
+    setCrawlerResults([]);
     try {
       const urls = parseCrawlerUrls(crawlerUrls);
       const res = await fetch('/api/crawl-topics', {
@@ -341,13 +351,77 @@ export default function App() {
         throw new Error(errText || 'Crawler failed');
       }
       const data = await res.json();
-      const narrative = formatCrawlerNarrative(data);
-      setCrawlerOutput(narrative || 'No topics were returned. Try different sites or run again.');
+      const normalized = normalizeCrawlerResults(data);
+      setCrawlerResults(normalized);
+      if (normalized.length === 0) {
+        setCrawlerError('No topics were returned. Try different sites or run again.');
+      }
     } catch (error: any) {
       console.error('Crawler failed:', error);
       setCrawlerError(error?.message || 'Crawler failed');
     } finally {
       setCrawlerLoading(false);
+    }
+  };
+
+  const fetchCrawlerSets = async () => {
+    setCrawlerSetsLoading(true);
+    try {
+      const res = await fetch('/api/crawler-sets', { credentials: 'include' });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Failed to load saved sets');
+      }
+      const data = await res.json();
+      setCrawlerSets(Array.isArray(data) ? data : []);
+    } catch (error: any) {
+      console.error('Failed to load crawler sets:', error);
+    } finally {
+      setCrawlerSetsLoading(false);
+    }
+  };
+
+  const handleSaveCrawlerSet = async () => {
+    if (crawlerSaving || crawlerResults.length === 0) return;
+    setCrawlerSaving(true);
+    try {
+      const res = await fetch('/api/crawler-sets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ topics: crawlerResults }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Failed to save');
+      }
+      await fetchCrawlerSets();
+    } catch (error: any) {
+      console.error('Failed to save crawler set:', error);
+      alert(error?.message || 'Failed to save crawler set');
+    } finally {
+      setCrawlerSaving(false);
+    }
+  };
+
+  const handleDeleteCrawlerSet = async (id: number) => {
+    if (crawlerDeletingId) return;
+    setCrawlerDeletingId(id);
+    try {
+      const res = await fetch(`/api/crawler-sets/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Failed to delete');
+      }
+      setCrawlerSets((prev) => prev.filter((set) => set.id !== id));
+    } catch (error: any) {
+      console.error('Failed to delete crawler set:', error);
+      alert(error?.message || 'Failed to delete crawler set');
+    } finally {
+      setCrawlerDeletingId(null);
     }
   };
 
@@ -484,6 +558,24 @@ export default function App() {
     if (Number.isNaN(parsed.getTime())) return value;
     return parsed.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
   };
+
+  const formatCrawlerDate = (value?: string) => {
+    if (!value) return 'Unknown date';
+    const normalized = value.includes('T') ? value : value.replace(' ', 'T');
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return parsed.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  };
+
+  const groupedCrawlerSets = useMemo(() => {
+    const groups: Record<string, CrawlerSet[]> = {};
+    crawlerSets.forEach((set) => {
+      const label = formatCrawlerDate(set.created_at);
+      if (!groups[label]) groups[label] = [];
+      groups[label].push(set);
+    });
+    return groups;
+  }, [crawlerSets]);
 
   const resolveImageUrl = (url?: string | null) => {
     if (!url || typeof url !== 'string') return '';
@@ -1947,23 +2039,134 @@ const handleUpload = async () => {
                   </p>
                 </div>
 
-                {(crawlerError || crawlerOutput) && (
-                  <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-lg">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E8391D]">
-                      <TrendingUp size={14} />
-                      Trending Topics
+                {(crawlerError || crawlerResults.length > 0) && (
+                  <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-lg space-y-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E8391D]">
+                        <TrendingUp size={14} />
+                        Trending Topics
+                      </div>
+                      <button
+                        onClick={handleSaveCrawlerSet}
+                        disabled={crawlerSaving || crawlerResults.length === 0}
+                        className={cn(
+                          "px-4 py-2 rounded-full text-xs font-bold transition-all",
+                          crawlerResults.length === 0 || crawlerSaving
+                            ? "bg-zinc-200 text-zinc-500 cursor-not-allowed"
+                            : "bg-[#E8391D] text-white hover:brightness-95"
+                        )}
+                      >
+                        {crawlerSaving ? 'Saving...' : 'Save To DB'}
+                      </button>
                     </div>
+
                     {crawlerError ? (
-                      <p className="text-sm text-red-500 mt-3">{crawlerError}</p>
+                      <p className="text-sm text-red-500">{crawlerError}</p>
                     ) : (
-                      <div className="prose prose-zinc prose-sm max-w-none mt-3">
-                        <Markdown>
-                          {applyHardBreaksOutsideCode(crawlerOutput)}
-                        </Markdown>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm border-separate border-spacing-y-2">
+                          <thead>
+                            <tr className="text-left text-xs uppercase tracking-wider text-zinc-400">
+                              <th className="px-4">Original Topic</th>
+                              <th className="px-4">Rephrase 1</th>
+                              <th className="px-4">Rephrase 2</th>
+                              <th className="px-4">Rephrase 3</th>
+                              <th className="px-4">Source</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {crawlerResults.map((item, idx) => (
+                              <tr key={`${item.topic}-${idx}`} className="bg-zinc-50">
+                                <td className="px-4 py-3 font-semibold text-zinc-800 rounded-l-2xl">
+                                  {item.topic}
+                                </td>
+                                <td className="px-4 py-3 text-zinc-600">
+                                  {item.variants[0] || '-'}
+                                </td>
+                                <td className="px-4 py-3 text-zinc-600">
+                                  {item.variants[1] || '-'}
+                                </td>
+                                <td className="px-4 py-3 text-zinc-600">
+                                  {item.variants[2] || '-'}
+                                </td>
+                                <td className="px-4 py-3 text-zinc-500 rounded-r-2xl">
+                                  {item.source || 'BBC News'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </div>
                 )}
+
+                <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-lg space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                      Saved Topic Sets
+                    </div>
+                    {crawlerSetsLoading ? (
+                      <span className="text-xs text-zinc-400">Loading...</span>
+                    ) : null}
+                  </div>
+                  {crawlerSets.length === 0 ? (
+                    <p className="text-sm text-zinc-400">No saved sets yet. Run the crawler and save a set.</p>
+                  ) : (
+                    <div className="space-y-6">
+                      {Object.entries(groupedCrawlerSets).map(([dateLabel, sets]) => (
+                        <div key={dateLabel} className="space-y-3">
+                          <div className="text-sm font-semibold text-zinc-700">{dateLabel}</div>
+                          {sets.map((set) => (
+                            <div key={set.id} className="border border-black/5 rounded-2xl p-4 bg-zinc-50 space-y-3">
+                              <div className="flex items-center justify-between">
+                                <div className="text-xs uppercase tracking-wider text-zinc-400">
+                                  Set #{set.id}
+                                </div>
+                                <button
+                                  onClick={() => handleDeleteCrawlerSet(set.id)}
+                                  disabled={crawlerDeletingId === set.id}
+                                  className={cn(
+                                    "px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all",
+                                    crawlerDeletingId === set.id
+                                      ? "bg-zinc-200 text-zinc-500 cursor-not-allowed"
+                                      : "bg-red-50 text-red-500 hover:bg-red-100"
+                                  )}
+                                >
+                                  {crawlerDeletingId === set.id ? 'Deleting...' : 'Delete'}
+                                </button>
+                              </div>
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-xs border-separate border-spacing-y-2">
+                                  <thead>
+                                    <tr className="text-left uppercase tracking-wider text-zinc-400">
+                                      <th className="px-3">Original</th>
+                                      <th className="px-3">Rephrase 1</th>
+                                      <th className="px-3">Rephrase 2</th>
+                                      <th className="px-3">Rephrase 3</th>
+                                      <th className="px-3">Source</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {set.topics.map((topic, idx) => (
+                                      <tr key={`${set.id}-${idx}`} className="bg-white">
+                                        <td className="px-3 py-2 font-semibold text-zinc-800 rounded-l-xl">{topic.topic}</td>
+                                        <td className="px-3 py-2 text-zinc-600">{topic.variants[0] || '-'}</td>
+                                        <td className="px-3 py-2 text-zinc-600">{topic.variants[1] || '-'}</td>
+                                        <td className="px-3 py-2 text-zinc-600">{topic.variants[2] || '-'}</td>
+                                        <td className="px-3 py-2 text-zinc-500 rounded-r-xl">{topic.source || 'BBC News'}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center justify-center gap-3">

@@ -432,8 +432,17 @@ function sanitizeTrendingTopics(raw: any): TrendingTopicsResult {
     if (cleanedTopics.length >= 5) break;
   }
 
-  while (cleanedTopics.length < 3) {
-    const fallbackTopic = `Emerging angle ${cleanedTopics.length + 1}`;
+  while (cleanedTopics.length < 5) {
+    const fallbackTopic =
+      cleanedTopics.length === 0
+        ? "Top news: Global market volatility update"
+        : cleanedTopics.length === 1
+        ? "Top news: Policy shifts impacting growth"
+        : cleanedTopics.length === 2
+        ? "Business: AI-driven market forecasting"
+        : cleanedTopics.length === 3
+        ? "Education: Micro-credential pathways for 2026"
+        : "Tech: Edge AI for real-time analytics";
     cleanedTopics.push({
       topic: fallbackTopic,
       variants: buildTopicVariants(fallbackTopic),
@@ -857,14 +866,22 @@ export const generateTrendingTopics = async (sites?: string[]): Promise<Trending
 Return ONLY valid JSON. Do not wrap in markdown or code fences.`;
 
   const userPrompt = `Task:
-- Identify 3 to 5 trending topics from the search results.
+- Identify exactly 5 trending topics from the search results.
+- Topic 1 and Topic 2 must be top news / headline style (general trending).
+- Topic 3 must be business-related.
+- Topic 4 must be education-related.
+- Topic 5 must be tech-related.
 - For each topic, provide exactly 3 rephrased variants (natural language).
 - If a topic comes from a specific site, include the domain in "source".
 
 Output JSON format:
 {
   "topics": [
-    { "topic": "Original topic", "variants": ["Variant 1","Variant 2","Variant 3"], "source": "example.com" }
+    { "topic": "Top news topic", "variants": ["Variant 1","Variant 2","Variant 3"], "source": "example.com" },
+    { "topic": "Top news topic", "variants": ["Variant 1","Variant 2","Variant 3"], "source": "example.com" },
+    { "topic": "Business topic", "variants": ["Variant 1","Variant 2","Variant 3"], "source": "example.com" },
+    { "topic": "Education topic", "variants": ["Variant 1","Variant 2","Variant 3"], "source": "example.com" },
+    { "topic": "Tech topic", "variants": ["Variant 1","Variant 2","Variant 3"], "source": "example.com" }
   ],
   "summary": "1-2 sentence summary of overall trends."
 }
@@ -926,9 +943,11 @@ export const generateImageFallback = (topic: string): string => {
 export const generateTrendingTopicsFallback = (): TrendingTopicsResult => {
   console.warn("[Groq][Crawler][Fallback] Returning fallback trending topics.");
   const topics = [
-    "AI-driven content personalization",
-    "Zero-click search optimization",
-    "Short-form video SEO strategies",
+    "Top news: Global market volatility update",
+    "Top news: Policy shifts impacting growth",
+    "Business: AI-driven market forecasting",
+    "Education: Micro-credential pathways for 2026",
+    "Tech: Edge AI for real-time analytics",
   ];
   return {
     topics: topics.map((topic) => ({

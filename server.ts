@@ -27,7 +27,7 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
  * We use MySQL for the database.
  * This stores our generated blogs so they persist across sessions.
  */
-import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, DB_PATH } from './src/db';
+import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, insertCrawlerSet, getCrawlerSets, deleteCrawlerSet, DB_PATH } from './src/db';
 console.log('Using MySQL DB at:', DB_PATH);
 
 process.on('unhandledRejection', (reason) => {
@@ -442,6 +442,66 @@ app.post('/api/generate', async (req, res) => {
       const fallback = generateTrendingTopicsFallback();
       const narrative = formatTrendingTopicsNarrative(fallback);
       return res.json({ ...fallback, narrative });
+    }
+  });
+
+  /**
+   * API: SAVE CRAWLER SET
+   * Accepts { topics: [{ topic, variants, source? }] }
+   */
+  app.post('/api/crawler-sets', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const topics = Array.isArray(req.body?.topics) ? req.body.topics : [];
+    if (topics.length === 0) {
+      return res.status(400).json({ error: 'No topics provided' });
+    }
+    try {
+      const safeTopics = topics.map((t: any) => ({
+        topic: String(t?.topic || '').trim(),
+        variants: Array.isArray(t?.variants) ? t.variants.map((v: any) => String(v || '').trim()).filter(Boolean).slice(0, 3) : [],
+        source: t?.source ? String(t.source).trim() : null,
+      })).filter((t: any) => t.topic);
+      if (safeTopics.length === 0) {
+        return res.status(400).json({ error: 'No valid topics provided' });
+      }
+      const id = await insertCrawlerSet(safeTopics);
+      return res.json({ success: true, id });
+    } catch (err) {
+      console.error('Failed to save crawler set:', err);
+      return res.status(500).json({ error: 'Failed to save crawler set' });
+    }
+  });
+
+  // API: LIST CRAWLER SETS
+  app.get('/api/crawler-sets', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const sets = await getCrawlerSets();
+      return res.json(sets);
+    } catch (err) {
+      console.error('Failed to fetch crawler sets:', err);
+      return res.status(500).json({ error: 'Failed to fetch crawler sets' });
+    }
+  });
+
+  // API: DELETE CRAWLER SET
+  app.delete('/api/crawler-sets/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const id = Number(req.params.id);
+    if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+    try {
+      const deleted = await deleteCrawlerSet(id);
+      if (!deleted) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true });
+    } catch (err) {
+      console.error('Failed to delete crawler set:', err);
+      return res.status(500).json({ error: 'Failed to delete crawler set' });
     }
   });
 
