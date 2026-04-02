@@ -352,8 +352,8 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                     </div>
                     <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
-                      <p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
-                        Zain on {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+<p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
+                        Forme on {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                       </p>
                       <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
                         <IoHeart size={14} /> {b.likes ?? 0}
@@ -426,7 +426,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                       <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
                         <p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
-                          Zain on {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                          Forme on {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                         </p>
                         <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
                           <IoHeart size={14} /> {b.likes ?? 0}
@@ -446,10 +446,10 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
           <div style={{ background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, padding: isMobile ? 20 : 32, marginBottom: isMobile ? 24 : 40 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>About</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 16, marginBottom: isMobile ? 14 : 20 }}>
-              <img src="/images/zain.png" alt="Zain" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
+              <img src="/images/favicon.png" alt="Forme" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
               <div>
-                <h4 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 500, marginBottom: 2 }}>Zain</h4>
-                <p style={{ fontSize: 12, fontWeight: 500, color: theme.muted, textTransform: 'uppercase' }}>Digital Artist</p>
+                <h4 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 500, marginBottom: 2 }}>Forme</h4>
+                <p style={{ fontSize: 12, fontWeight: 500, color: theme.muted, textTransform: 'uppercase' }}>Blogger</p>
               </div>
             </div>
             <p style={{ fontSize: isMobile ? 14 : 15, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 16 : 24 }}>
