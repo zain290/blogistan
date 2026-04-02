@@ -20,7 +20,7 @@ dotenv.config({
 console.log("AI_ADMIN_USER:", process.env.AI_ADMIN_USER);
 console.log("AI_ADMIN_PASS:", process.env.AI_ADMIN_PASS);
 // Import AI service functions (server-side only)
-import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSEOFallback, generateContentFallback, generateImageFallback } from './src/services/Ai';
+import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSEOFallback, generateContentFallback, generateImageFallback, generateTrendingTopics, generateTrendingTopicsFallback, type TrendingTopicsResult } from './src/services/Ai';
 
 /**
  * DATABASE SETUP
@@ -75,6 +75,24 @@ function extractBase64Payload(payload: string) {
     return { mime: "image/jpeg", data: payload.trim() };
   }
   return null;
+}
+
+function formatTrendingTopicsNarrative(result: TrendingTopicsResult) {
+  const topics = Array.isArray(result?.topics) ? result.topics : [];
+  const lines: string[] = [];
+  const count = topics.length || 0;
+  lines.push(`Here are ${count} trending topics I found${count ? ":" : "."}`);
+  topics.forEach((item, idx) => {
+    lines.push(`${idx + 1}. Original topic: ${item.topic}`);
+    lines.push(`Rephrased: ${item.variants.join(" | ")}`);
+    if (item.source) {
+      lines.push(`Source: ${item.source}`);
+    }
+  });
+  if (result?.summary) {
+    lines.push(`Summary: ${result.summary}`);
+  }
+  return lines.join("\n");
 }
 
 function getUploadTarget(kind: "blog" | "schedule") {
@@ -406,6 +424,26 @@ app.post('/api/generate', async (req, res) => {
 
   return res.json({ ...content, imageUrl });
 });
+
+  /**
+   * API: CRAWL TRENDING TOPICS
+   * Accepts { urls?: string[] } and returns 3-5 trending topics with rephrased variants.
+   */
+  app.post('/api/crawl-topics', async (req, res) => {
+    const urls = Array.isArray(req.body?.urls) ? req.body.urls : [];
+    const canUseAI = isAdminAuthed(req);
+
+    try {
+      const result = canUseAI ? await generateTrendingTopics(urls) : generateTrendingTopicsFallback();
+      const narrative = formatTrendingTopicsNarrative(result);
+      return res.json({ ...result, narrative });
+    } catch (err) {
+      console.error('Crawler failed:', err);
+      const fallback = generateTrendingTopicsFallback();
+      const narrative = formatTrendingTopicsNarrative(fallback);
+      return res.json({ ...fallback, narrative });
+    }
+  });
 
   /**
    * API: GENERATE IMAGE (server-side)

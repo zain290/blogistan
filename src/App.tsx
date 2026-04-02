@@ -204,6 +204,10 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isScheduling, setIsScheduling] = useState(false);
+  const [crawlerUrls, setCrawlerUrls] = useState('');
+  const [crawlerLoading, setCrawlerLoading] = useState(false);
+  const [crawlerOutput, setCrawlerOutput] = useState('');
+  const [crawlerError, setCrawlerError] = useState('');
   const blogImageInputRef = useRef<HTMLInputElement>(null);
   const navigationTimeoutRef = useRef<number | null>(null);
 
@@ -291,6 +295,62 @@ export default function App() {
    * CORE LOGIC: GENERATE BLOG
    * Orchestrates the three-step generation process: SEO -> Content -> Image.
    */
+  const parseCrawlerUrls = (raw: string) =>
+    raw
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+
+  const formatCrawlerNarrative = (data: any) => {
+    if (data?.narrative) return String(data.narrative);
+    const topics = Array.isArray(data?.topics) ? data.topics : [];
+    if (topics.length === 0) return '';
+    const lines: string[] = [`Here are ${topics.length} trending topics I found:`];
+    topics.forEach((item: any, idx: number) => {
+      lines.push(`${idx + 1}. Original topic: ${item?.topic || 'Untitled topic'}`);
+      const variants = Array.isArray(item?.variants) ? item.variants : [];
+      if (variants.length) {
+        lines.push(`Rephrased: ${variants.join(' | ')}`);
+      }
+      if (item?.source) {
+        lines.push(`Source: ${item.source}`);
+      }
+    });
+    if (data?.summary) {
+      lines.push(`Summary: ${data.summary}`);
+    }
+    return lines.join('\n');
+  };
+
+  const handleCrawler = async () => {
+    if (crawlerLoading) return;
+    setCrawlerLoading(true);
+    setCrawlerError('');
+    setCrawlerOutput('');
+    try {
+      const urls = parseCrawlerUrls(crawlerUrls);
+      const res = await fetch('/api/crawl-topics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ urls }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Crawler failed');
+      }
+      const data = await res.json();
+      const narrative = formatCrawlerNarrative(data);
+      setCrawlerOutput(narrative || 'No topics were returned. Try different sites or run again.');
+    } catch (error: any) {
+      console.error('Crawler failed:', error);
+      setCrawlerError(error?.message || 'Crawler failed');
+    } finally {
+      setCrawlerLoading(false);
+    }
+  };
+
   const handleGenerate = async () => {
     if (!topic.trim()) return;
     
@@ -855,7 +915,7 @@ export default function App() {
         )
       );
       handleCancelScheduleEdit();
-      window.setTimeout(() => window.location.reload(), 400);
+      window.setTimeout(() => fetchScheduledBlogs(true), 400);
     } catch (error) {
       console.error('Schedule update failed:', error);
       setScheduleError('Failed to save changes. Try again.');
@@ -901,7 +961,7 @@ export default function App() {
     }
     setUpdateSuccess(true);
     setTimeout(() => setUpdateSuccess(false), 3000);
-    window.setTimeout(() => window.location.reload(), 400);
+    window.setTimeout(() => fetchScheduledBlogs(true), 400);
   };
 
   const handleOpenScheduleQueue = async (id?: number) => {
@@ -1859,6 +1919,51 @@ const handleUpload = async () => {
                     These instructions will be appended to the generation prompt if provided.
                   </p>
                 </div>
+
+                <div className="text-left space-y-3">
+                  <label className="text-sm font-semibold text-zinc-600">
+                    Crawler sites (optional, comma-separated)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={crawlerUrls}
+                      onChange={(e) => setCrawlerUrls(e.target.value)}
+                      placeholder="https://example.com, https://another-site.com"
+                      className="w-full px-6 py-4 bg-white border border-black/10 rounded-2xl text-sm focus:outline-none focus:ring-4 focus:ring-[#E8391D]/10 focus:border-[#E8391D] transition-all shadow-sm shadow-black/5"
+                      onKeyDown={(e) => e.key === 'Enter' && handleCrawler()}
+                    />
+                    <button
+                      onClick={handleCrawler}
+                      disabled={crawlerLoading}
+                      className="absolute right-3 top-3 bottom-3 px-5 bg-zinc-900 text-white rounded-xl text-sm font-semibold hover:brightness-110 transition-all disabled:opacity-60 flex items-center gap-2"
+                    >
+                      {crawlerLoading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                      Search Topic
+                    </button>
+                  </div>
+                  <p className="text-xs text-zinc-400">
+                    Leave blank to scan BBC News for trending topics.
+                  </p>
+                </div>
+
+                {(crawlerError || crawlerOutput) && (
+                  <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-lg">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E8391D]">
+                      <TrendingUp size={14} />
+                      Trending Topics
+                    </div>
+                    {crawlerError ? (
+                      <p className="text-sm text-red-500 mt-3">{crawlerError}</p>
+                    ) : (
+                      <div className="prose prose-zinc prose-sm max-w-none mt-3">
+                        <Markdown>
+                          {applyHardBreaksOutsideCode(crawlerOutput)}
+                        </Markdown>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-center gap-3">

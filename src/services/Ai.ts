@@ -58,6 +58,17 @@ export interface BlogPost {
   sources?: string[];
 }
 
+export interface TrendingTopicItem {
+  topic: string;
+  variants: string[];
+  source?: string;
+}
+
+export interface TrendingTopicsResult {
+  topics: TrendingTopicItem[];
+  summary: string;
+}
+
 async function tavilySearch(topic: string, client: TavilyClient): Promise<string> {
   try {
     const data = await client.search(topic, {
@@ -373,6 +384,64 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
     binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary);
+}
+
+function normalizeSiteInput(raw: string): string | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  try {
+    const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const url = new URL(withProtocol);
+    return url.hostname.replace(/^www\./i, "").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function buildTopicVariants(topic: string): string[] {
+  const base = topic.trim();
+  if (!base) return [];
+  return [
+    `Latest insights on ${base}`,
+    `${base}: emerging angles and updates`,
+    `What’s trending right now about ${base}`,
+  ];
+}
+
+function sanitizeTrendingTopics(raw: any): TrendingTopicsResult {
+  const topicsRaw = Array.isArray(raw?.topics) ? raw.topics : [];
+  const cleanedTopics: TrendingTopicItem[] = [];
+
+  for (const entry of topicsRaw) {
+    if (!entry) continue;
+    const topic = String(entry.topic || entry.title || "").trim();
+    if (!topic) continue;
+    let variants = Array.isArray(entry.variants) ? entry.variants : entry.rephrased || entry.rephrases || [];
+    variants = (Array.isArray(variants) ? variants : [])
+      .map((v: any) => String(v || "").trim())
+      .filter(Boolean);
+    if (variants.length < 3) {
+      const filler = buildTopicVariants(topic);
+      variants = [...variants, ...filler].slice(0, 3);
+    } else {
+      variants = variants.slice(0, 3);
+    }
+    const source = entry.source ? String(entry.source).trim() : undefined;
+    cleanedTopics.push({ topic, variants, source });
+    if (cleanedTopics.length >= 5) break;
+  }
+
+  while (cleanedTopics.length < 3) {
+    const fallbackTopic = `Emerging angle ${cleanedTopics.length + 1}`;
+    cleanedTopics.push({
+      topic: fallbackTopic,
+      variants: buildTopicVariants(fallbackTopic),
+    });
+  }
+
+  const summary = typeof raw?.summary === "string" ? raw.summary.trim() : "Summary generated from recent search signals.";
+  return { topics: cleanedTopics.slice(0, 5), summary };
 }
 
 /**
@@ -755,6 +824,78 @@ Topic: ${topic}. Title: ${title}.`;
   }
 };
 
+/**
+ * 4. Finds trending topics from provided sites (or the wider web) and rephrases them.
+ */
+export const generateTrendingTopics = async (sites?: string[]): Promise<TrendingTopicsResult> => {
+  console.log("[Groq][Crawler] Starting trending topic discovery.");
+  const ai = getAI();
+  if (!ai || !ai.groq || !ai.tavilyClient) {
+    console.warn("[Groq][Crawler] AI client unavailable. Using fallback.");
+    return generateTrendingTopicsFallback();
+  }
+
+  const normalizedSites = (Array.isArray(sites) ? sites : [])
+    .map((s) => normalizeSiteInput(s))
+    .filter((s): s is string => Boolean(s));
+  const uniqueSites = Array.from(new Set(normalizedSites)).slice(0, 6);
+  const defaultSites = ["bbc.com"];
+
+  const contexts: string[] = [];
+  const targetSites = uniqueSites.length > 0 ? uniqueSites : defaultSites;
+  for (const site of targetSites) {
+    const query = `site:${site} (trending OR popular OR latest OR "top stories") topics`;
+    const context = await tavilySearch(query, ai.tavilyClient);
+    if (context) {
+      contexts.push(`Site: ${site}\n${context}`);
+    }
+  }
+
+  const searchContext = contexts.join("\n\n").trim();
+
+  const systemPrompt = `You are a research analyst. Use the provided search results to extract current trending topics.
+Return ONLY valid JSON. Do not wrap in markdown or code fences.`;
+
+  const userPrompt = `Task:
+- Identify 3 to 5 trending topics from the search results.
+- For each topic, provide exactly 3 rephrased variants (natural language).
+- If a topic comes from a specific site, include the domain in "source".
+
+Output JSON format:
+{
+  "topics": [
+    { "topic": "Original topic", "variants": ["Variant 1","Variant 2","Variant 3"], "source": "example.com" }
+  ],
+  "summary": "1-2 sentence summary of overall trends."
+}
+
+Search results:
+${searchContext || "No search results available."}`;
+
+  try {
+    const result = await ai.groq.chat.completions.create({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system" as const, content: systemPrompt },
+        { role: "user" as const, content: userPrompt },
+      ],
+    });
+    const text = result?.choices?.[0]?.message?.content ?? "";
+    console.log(`[Groq][Crawler] Raw response length: ${text?.length ?? 0}`);
+    let parsed: TrendingTopicsResult;
+    try {
+      parsed = sanitizeTrendingTopics(safeJsonParse(text));
+    } catch {
+      parsed = sanitizeTrendingTopics({});
+    }
+    console.log(`[Groq][Crawler] Returning ${parsed.topics.length} topics.`);
+    return parsed;
+  } catch (err) {
+    console.error("[Groq][Crawler] Generation failed.", err);
+    return generateTrendingTopicsFallback();
+  }
+};
+
 /* --- FALLBACKS --- */
 
 export const generateSEOFallback = (topic: string): SEOData => {
@@ -780,6 +921,22 @@ export const generateContentFallback = (topic: string, seo: SEOData): BlogPost =
 export const generateImageFallback = (topic: string): string => {
   console.warn(`[Replicate][Image][Fallback] Returning fallback image for topic "${topic}".`);
   return `images/images.png`;
+};
+
+export const generateTrendingTopicsFallback = (): TrendingTopicsResult => {
+  console.warn("[Groq][Crawler][Fallback] Returning fallback trending topics.");
+  const topics = [
+    "AI-driven content personalization",
+    "Zero-click search optimization",
+    "Short-form video SEO strategies",
+  ];
+  return {
+    topics: topics.map((topic) => ({
+      topic,
+      variants: buildTopicVariants(topic),
+    })),
+    summary: "Fallback topics generated without live search context.",
+  };
 };
 
 
