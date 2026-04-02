@@ -19,11 +19,15 @@ const dbConfig = {
   keepAliveInitialDelay: 0,
 };
 
-const UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads");
+const UPLOADS_ROOT = path.resolve(process.cwd(), "public", "uploads");
+const BLOG_UPLOADS_DIR = path.join(UPLOADS_ROOT, "blogs");
+const SCHEDULE_UPLOADS_DIR = path.join(UPLOADS_ROOT, "schedules");
 const UPLOADS_PUBLIC_PREFIX = "/uploads/";
+const BLOG_UPLOADS_PREFIX = "/uploads/blogs/";
+const SCHEDULE_UPLOADS_PREFIX = "/uploads/schedules/";
 
-async function ensureUploadsDir() {
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+async function ensureUploadsDir(dir: string) {
+  await fs.mkdir(dir, { recursive: true });
 }
 
 function looksLikeBase64(payload: string) {
@@ -50,11 +54,19 @@ function extractBase64Payload(payload: string) {
   return null;
 }
 
-async function storeImageFromBase64(input: string, label: string) {
+function getUploadTarget(kind: "blog" | "schedule") {
+  if (kind === "schedule") {
+    return { dir: SCHEDULE_UPLOADS_DIR, prefix: SCHEDULE_UPLOADS_PREFIX };
+  }
+  return { dir: BLOG_UPLOADS_DIR, prefix: BLOG_UPLOADS_PREFIX };
+}
+
+async function storeImageFromBase64(input: string, label: string, kind: "blog" | "schedule") {
   const extracted = extractBase64Payload(input);
   if (!extracted) return null;
 
-  await ensureUploadsDir();
+  const target = getUploadTarget(kind);
+  await ensureUploadsDir(target.dir);
   const buffer = Buffer.from(extracted.data, "base64");
   if (!buffer.length) return null;
 
@@ -62,7 +74,7 @@ async function storeImageFromBase64(input: string, label: string) {
 
   const safeLabel = label.replace(/[^a-zA-Z0-9-_]+/g, "-").slice(0, 24) || "blog";
   const filename = `${safeLabel}-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.webp`;
-  const outputPath = path.join(UPLOADS_DIR, filename);
+  const outputPath = path.join(target.dir, filename);
 
   await sharp(buffer)
     .rotate()
@@ -70,10 +82,10 @@ async function storeImageFromBase64(input: string, label: string) {
     .webp({ quality: 82 })
     .toFile(outputPath);
 
-  return `${UPLOADS_PUBLIC_PREFIX}${filename}`;
+  return `${target.prefix}${filename}`;
 }
 
-async function migrateTable(conn: mysql.Connection, table: string) {
+async function migrateTable(conn: mysql.Connection, table: string, kind: "blog" | "schedule") {
   const [rows] = await conn.execute<mysql.RowDataPacket[]>(
     `SELECT id, image_url FROM ${table} WHERE image_url IS NOT NULL AND image_url != ''`
   );
@@ -90,7 +102,7 @@ async function migrateTable(conn: mysql.Connection, table: string) {
       continue;
     }
     try {
-      const stored = await storeImageFromBase64(imageUrl, `${table}-${id}`);
+      const stored = await storeImageFromBase64(imageUrl, `${table}-${id}`, kind);
       if (!stored) {
         skipped += 1;
         continue;
@@ -114,11 +126,12 @@ async function migrateTable(conn: mysql.Connection, table: string) {
 
 async function run() {
   console.log("Starting image migration...");
-  await ensureUploadsDir();
+  await ensureUploadsDir(BLOG_UPLOADS_DIR);
+  await ensureUploadsDir(SCHEDULE_UPLOADS_DIR);
   const conn = await mysql.createConnection(dbConfig);
   try {
-    const blogResult = await migrateTable(conn, "blogs");
-    const scheduleResult = await migrateTable(conn, "blog_schedules");
+    const blogResult = await migrateTable(conn, "blogs", "blog");
+    const scheduleResult = await migrateTable(conn, "blog_schedules", "schedule");
 
     console.log("Migration complete.");
     console.log("blogs:", blogResult);

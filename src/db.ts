@@ -18,6 +18,7 @@ const dbConfig = {
 
 type BlogRow = {
   id?: number;
+  schedule_id?: number | null;
   topic: string;
   content: string;
   seo_data: string;
@@ -72,6 +73,7 @@ async function initDatabase() {
   await pool.execute(`
     CREATE TABLE IF NOT EXISTS blogs (
       id INT AUTO_INCREMENT PRIMARY KEY,
+      schedule_id INT NULL,
       topic TEXT NOT NULL,
       content TEXT NOT NULL,
       seo_data TEXT NOT NULL,
@@ -135,6 +137,15 @@ async function initDatabase() {
   } catch (e: any) {
     if (e.code !== 'ER_DUP_FIELDNAME') {
       console.log('sources_json column update skipped:', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blogs ADD COLUMN schedule_id INT NULL`);
+    console.log('Added schedule_id column to blogs');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('schedule_id column update skipped:', e.message);
     }
   }
 
@@ -360,7 +371,9 @@ export async function deleteScheduleById(id: number) {
   return result.affectedRows > 0;
 }
 
-export async function publishDueSchedules() {
+export async function publishDueSchedules(
+  mapImageUrl?: (entry: ScheduleRow) => Promise<string | null> | string | null
+) {
   const pool = getPool();
   const conn = await pool.getConnection();
   try {
@@ -370,9 +383,12 @@ export async function publishDueSchedules() {
     );
     const due = rows as ScheduleRow[];
     for (const entry of due) {
+      const mappedImageUrl = mapImageUrl
+        ? await mapImageUrl(entry)
+        : entry.image_url || null;
       const [result] = await conn.execute<mysql.ResultSetHeader>(
-        'INSERT INTO blogs (topic, content, seo_data, image_url, category, sources_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [entry.topic, entry.content, entry.seo_data, entry.image_url || null, entry.category || null, entry.sources_json || null, entry.likes ?? 0]
+        'INSERT INTO blogs (schedule_id, topic, content, seo_data, image_url, category, sources_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [entry.id ?? null, entry.topic, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, entry.likes ?? 0]
       );
       if (blogsCache && blogByIdCache) {
         const insertedId = Number(result.insertId);

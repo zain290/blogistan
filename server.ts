@@ -30,11 +30,20 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
 import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, DB_PATH } from './src/db';
 console.log('Using MySQL DB at:', DB_PATH);
 
-const UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads");
+const UPLOADS_ROOT = path.resolve(process.cwd(), "public", "uploads");
+const BLOG_UPLOADS_DIR = path.join(UPLOADS_ROOT, "blogs");
+const SCHEDULE_UPLOADS_DIR = path.join(UPLOADS_ROOT, "schedules");
 const UPLOADS_PUBLIC_PREFIX = "/uploads/";
+const BLOG_UPLOADS_PREFIX = "/uploads/blogs/";
+const SCHEDULE_UPLOADS_PREFIX = "/uploads/schedules/";
 
-async function ensureUploadsDir() {
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+async function ensureUploadsDir(dir: string) {
+  await fs.mkdir(dir, { recursive: true });
+}
+
+async function ensureAllUploadsDirs() {
+  await ensureUploadsDir(BLOG_UPLOADS_DIR);
+  await ensureUploadsDir(SCHEDULE_UPLOADS_DIR);
 }
 
 function looksLikeBase64(payload: string) {
@@ -61,17 +70,69 @@ function extractBase64Payload(payload: string) {
   return null;
 }
 
-async function storeImageFromBase64(input: string, label: string) {
+function getUploadTarget(kind: "blog" | "schedule") {
+  if (kind === "schedule") {
+    return { dir: SCHEDULE_UPLOADS_DIR, prefix: SCHEDULE_UPLOADS_PREFIX };
+  }
+  return { dir: BLOG_UPLOADS_DIR, prefix: BLOG_UPLOADS_PREFIX };
+}
+
+function resolveUploadsFilePath(imageUrl?: string | null) {
+  if (!imageUrl || typeof imageUrl !== "string") return null;
+  if (!imageUrl.startsWith(UPLOADS_PUBLIC_PREFIX)) return null;
+  const normalized = imageUrl.startsWith("/") ? imageUrl.slice(1) : imageUrl;
+  const fsPath = path.resolve(process.cwd(), "public", normalized);
+  const root = path.resolve(UPLOADS_ROOT);
+  if (!fsPath.startsWith(root)) return null;
+  return fsPath;
+}
+
+async function deleteImageIfLocal(imageUrl?: string | null) {
+  const fsPath = resolveUploadsFilePath(imageUrl);
+  if (!fsPath) return;
+  try {
+    await fs.unlink(fsPath);
+  } catch (err: any) {
+    if (err?.code !== "ENOENT") {
+      console.warn("Failed to delete image:", fsPath, err);
+    }
+  }
+}
+
+async function copyScheduleImageToBlog(imageUrl?: string | null) {
+  if (!imageUrl || typeof imageUrl !== "string") return imageUrl;
+  const extracted = extractBase64Payload(imageUrl);
+  if (extracted) {
+    return await storeImageFromBase64(imageUrl, "schedule-publish", "blog");
+  }
+  if (imageUrl.startsWith(BLOG_UPLOADS_PREFIX)) return imageUrl;
+  if (!imageUrl.startsWith(SCHEDULE_UPLOADS_PREFIX)) return imageUrl;
+
+  await ensureUploadsDir(BLOG_UPLOADS_DIR);
+  const sourcePath = resolveUploadsFilePath(imageUrl);
+  if (!sourcePath) return imageUrl;
+  const filename = `blog-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.webp`;
+  const destPath = path.join(BLOG_UPLOADS_DIR, filename);
+  await fs.copyFile(sourcePath, destPath);
+  return `${BLOG_UPLOADS_PREFIX}${filename}`;
+}
+
+async function mapScheduleEntryImage(entry: any) {
+  return await copyScheduleImageToBlog(entry?.image_url ?? null);
+}
+
+async function storeImageFromBase64(input: string, label: string, kind: "blog" | "schedule") {
   const extracted = extractBase64Payload(input);
   if (!extracted) return input;
 
-  await ensureUploadsDir();
+  const target = getUploadTarget(kind);
+  await ensureUploadsDir(target.dir);
   const buffer = Buffer.from(extracted.data, "base64");
   if (!buffer.length) return input;
 
   const safeLabel = label.replace(/[^a-zA-Z0-9-_]+/g, "-").slice(0, 24) || "blog";
   const filename = `${safeLabel}-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.webp`;
-  const outputPath = path.join(UPLOADS_DIR, filename);
+  const outputPath = path.join(target.dir, filename);
 
   await sharp(buffer)
     .rotate()
@@ -79,7 +140,7 @@ async function storeImageFromBase64(input: string, label: string) {
     .webp({ quality: 82 })
     .toFile(outputPath);
 
-  return `${UPLOADS_PUBLIC_PREFIX}${filename}`;
+  return `${target.prefix}${filename}`;
 }
 
 /**
@@ -92,7 +153,7 @@ async function startServer() {
   await warmBlogCache();
   setInterval(async () => {
     try {
-      const published = await publishDueSchedules();
+      const published = await publishDueSchedules(mapScheduleEntryImage);
       if (published > 0) {
         console.log(`Published ${published} scheduled blog(s).`);
       }
@@ -259,9 +320,9 @@ app.use('/ai', (req, res, next) => {
 });
 
   // Serve uploaded images as public assets
-  await ensureUploadsDir();
-  console.log(`Uploads directory ready at: ${UPLOADS_DIR}`);
-  app.use(UPLOADS_PUBLIC_PREFIX, express.static(UPLOADS_DIR, { maxAge: "7d", fallthrough: false }));
+  await ensureAllUploadsDirs();
+  console.log(`Uploads directory ready at: ${UPLOADS_ROOT}`);
+  app.use(UPLOADS_PUBLIC_PREFIX, express.static(UPLOADS_ROOT, { maxAge: "7d", fallthrough: false }));
 
   // Also accept the camelCase path `/blogWebsite` and redirect it to `/blog_website` (public)
   app.get(/^\/blogWebsite(\/.*)?$/, (req, res) => {
@@ -319,7 +380,7 @@ app.post('/api/generate', async (req, res) => {
   }
 
   try {
-    imageUrl = await storeImageFromBase64(imageUrl, `gen-${topic || "blog"}`);
+    imageUrl = await storeImageFromBase64(imageUrl, `gen-${topic || "blog"}`, "blog");
   } catch (err) {
     console.warn("Image processing failed; returning original image data:", err);
   }
@@ -339,7 +400,7 @@ app.post('/api/generate', async (req, res) => {
       if (isAdminAuthed(req)) {
         let imageUrl = await generateBlogImage(topic, title, style || 'photographic');
         try {
-          imageUrl = await storeImageFromBase64(imageUrl, `regen-${title}`);
+          imageUrl = await storeImageFromBase64(imageUrl, `regen-${title}`, "blog");
         } catch (err) {
           console.warn("Image processing failed; returning original image data:", err);
         }
@@ -348,7 +409,7 @@ app.post('/api/generate', async (req, res) => {
         console.warn('Not authenticated, using image fallback');
         let imageUrl = generateImageFallback(topic);
         try {
-          imageUrl = await storeImageFromBase64(imageUrl, `fallback-${topic}`);
+          imageUrl = await storeImageFromBase64(imageUrl, `fallback-${topic}`, "blog");
         } catch (err) {
           console.warn("Image processing failed; returning original image data:", err);
         }
@@ -358,7 +419,7 @@ app.post('/api/generate', async (req, res) => {
       console.warn('Image generation failed, using fallback:', err?.message);
       let imageUrl = generateImageFallback(topic);
       try {
-        imageUrl = await storeImageFromBase64(imageUrl, `fallback-${topic}`);
+        imageUrl = await storeImageFromBase64(imageUrl, `fallback-${topic}`, "blog");
       } catch (err2) {
         console.warn("Image processing failed; returning original image data:", err2);
       }
@@ -415,7 +476,7 @@ app.post('/api/generate', async (req, res) => {
     let { topic, content, seoData, imageUrl, category, sources } = req.body;
     try {
       if (imageUrl) {
-        imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`);
+        imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`, "blog");
       }
       const id = await insertBlog({
         topic,
@@ -443,7 +504,7 @@ app.post('/api/generate', async (req, res) => {
     }
     try {
       if (imageUrl) {
-        imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`);
+        imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`, "schedule");
       }
       const id = await insertSchedule({
         topic,
@@ -468,7 +529,7 @@ app.post('/api/generate', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required' });
     }
     try {
-      await publishDueSchedules();
+      await publishDueSchedules(mapScheduleEntryImage);
       const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
       const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
       const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
@@ -495,7 +556,7 @@ app.post('/api/generate', async (req, res) => {
     let { topic, content, seoData, imageUrl, category, scheduledFor, status, sources } = req.body;
     try {
       if (imageUrl) {
-        imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`);
+        imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`, "schedule");
       }
       const updated = await updateScheduleById(id, {
         topic,
@@ -540,8 +601,12 @@ app.post('/api/generate', async (req, res) => {
     const id = Number(req.params.id);
     if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
     try {
+      const schedule = await getScheduleById(id);
       const deleted = await deleteScheduleById(id);
       if (!deleted) return res.status(404).json({ error: 'Not found' });
+      if (schedule?.image_url) {
+        await deleteImageIfLocal(schedule.image_url);
+      }
       return res.json({ success: true });
     } catch (error) {
       console.error('Schedule delete error:', error);
@@ -567,7 +632,7 @@ app.post('/api/generate', async (req, res) => {
         return res.json(rows);
       }
 
-      await publishDueSchedules();
+      await publishDueSchedules(mapScheduleEntryImage);
       const blogs = await getAllBlogs();
       const sliced = limit !== undefined ? blogs.slice(offset, offset + limit) : blogs.slice(offset);
 
@@ -641,7 +706,7 @@ app.post('/api/generate', async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-      await publishDueSchedules();
+      await publishDueSchedules(mapScheduleEntryImage);
       const blogs = await getAllBlogs();
       const post = blogs.find((b: any) => Number(b.id) === id) || null;
       if (!post) return res.status(404).json({ error: 'Not found' });
@@ -701,8 +766,19 @@ app.post('/api/generate', async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const blog = await getBlogById(id);
+      if (!blog) return res.status(404).json({ error: 'Not found' });
+      const scheduleId = blog.schedule_id ? Number(blog.schedule_id) : null;
+      const schedule = scheduleId ? await getScheduleById(scheduleId) : null;
       const deleted = await deleteBlogById(id);
       if (!deleted) return res.status(404).json({ error: 'Not found' });
+      if (scheduleId) {
+        await deleteScheduleById(scheduleId);
+      }
+      await deleteImageIfLocal(blog.image_url || null);
+      if (schedule?.image_url) {
+        await deleteImageIfLocal(schedule.image_url);
+      }
       return res.json({ success: true });
     } catch (error) {
       console.error('Failed to delete blog:', error);
@@ -723,7 +799,7 @@ app.post('/api/generate', async (req, res) => {
         return res.status(400).json({ error: 'Missing required fields' });
       }
       if (imageUrl) {
-        imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`);
+        imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`, "blog");
       }
       const updated = await updateBlogById(id, {
         topic,
