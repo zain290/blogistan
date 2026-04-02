@@ -846,6 +846,7 @@ export default function App() {
           content: editingScheduleContent,
         }),
       });
+      await fetchScheduledBlogs(true);
       setScheduledBlogs((prev) =>
         prev.map((entry) =>
           entry.id === editingScheduleId
@@ -854,6 +855,7 @@ export default function App() {
         )
       );
       handleCancelScheduleEdit();
+      window.setTimeout(() => window.location.reload(), 400);
     } catch (error) {
       console.error('Schedule update failed:', error);
       setScheduleError('Failed to save changes. Try again.');
@@ -891,7 +893,7 @@ export default function App() {
           entry.id === viewingScheduleId ? { ...entry, imageUrl: storedImageUrl } : entry
         )
       );
-      await fetchScheduledBlogs();
+      await fetchScheduledBlogs(true);
     } catch (error) {
       console.error('Schedule update failed:', error);
     } finally {
@@ -899,6 +901,7 @@ export default function App() {
     }
     setUpdateSuccess(true);
     setTimeout(() => setUpdateSuccess(false), 3000);
+    window.setTimeout(() => window.location.reload(), 400);
   };
 
   const handleOpenScheduleQueue = async (id?: number) => {

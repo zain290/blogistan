@@ -309,7 +309,7 @@ export async function getAllFeedback() {
 export async function getAllSchedules() {
   const pool = getPool();
   const [rows] = await pool.execute<mysql.RowDataPacket[]>(
-    "SELECT * FROM blog_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for ASC"
+    "SELECT * FROM blog_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for DESC"
   );
   return rows as ScheduleRow[];
 }
@@ -322,7 +322,7 @@ export async function getSchedulesAdminPage(limit: number, offset: number = 0) {
     `SELECT id, topic, category, scheduled_for, status, created_at
      FROM blog_schedules
      WHERE status IN ('scheduled','published')
-     ORDER BY scheduled_for ASC
+     ORDER BY scheduled_for DESC
      LIMIT ${safeLimit} OFFSET ${safeOffset}`
   );
   return rows as ScheduleRow[];
