@@ -180,6 +180,7 @@ export default function App() {
   const [showScheduleQueueModal, setShowScheduleQueueModal] = useState(false);
   const [scheduleAction, setScheduleAction] = useState<'create' | 'update'>('create');
   const [viewingScheduleId, setViewingScheduleId] = useState<number | null>(null);
+  const scheduledBlogsRef = useRef<ScheduleEntry[]>([]);
 
   // Manual blog creator state (separate from AI-generated blog state)
   const [manualTopic, setManualTopic] = useState('');
@@ -281,6 +282,10 @@ export default function App() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    scheduledBlogsRef.current = scheduledBlogs;
+  }, [scheduledBlogs]);
 
   /**
    * CORE LOGIC: GENERATE BLOG
@@ -623,7 +628,7 @@ export default function App() {
 
   const fetchScheduledBlogs = async (reset: boolean = true) => {
     try {
-      const offset = reset ? 0 : scheduledBlogs.length;
+      const offset = reset ? 0 : scheduledBlogsRef.current.length;
       const res = await fetch(`/api/schedules?limit=${QUEUE_PAGE_SIZE}&offset=${offset}`, { credentials: 'include' });
       if (!res.ok) return;
       const data = await res.json();
@@ -632,15 +637,17 @@ export default function App() {
       if (reset) {
         setScheduledBlogs((prev) => {
           nextList = mergeSchedulesById(prev, normalized);
+          scheduledBlogsRef.current = nextList;
           return nextList;
         });
       } else {
         setScheduledBlogs((prev) => {
           nextList = [...prev, ...normalized];
+          scheduledBlogsRef.current = nextList;
           return nextList;
         });
       }
-      if (reset && scheduledBlogs.length > 0) {
+      if (reset && scheduledBlogsRef.current.length > 0) {
         setQueueHasMore((prev) => prev);
       } else {
         setQueueHasMore(normalized.length === QUEUE_PAGE_SIZE);
