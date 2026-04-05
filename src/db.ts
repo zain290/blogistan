@@ -579,7 +579,7 @@ export async function publishDueFacebookSchedules() {
         'INSERT INTO facebook_posts (title, text, hashtags_json, link, image_url, page_name) VALUES (?, ?, ?, ?, ?, ?)',
         [entry.title, entry.text, entry.hashtags_json, entry.link || null, entry.image_url || null, entry.page_name || null]
       );
-      await conn.execute("UPDATE facebook_post_schedules SET status = 'published' WHERE id = ?", [entry.id]);
+      await conn.execute("UPDATE facebook_post_schedules SET status = 'published' WHERE id = ?", [entry.id!]);
     }
     await conn.commit();
     return due.length;
@@ -703,7 +703,11 @@ export async function publishDueSchedules(
           blogByIdCache.set(insertedId, insertedRow);
         }
       }
-      await conn.execute("UPDATE blog_schedules SET status = 'published' WHERE id = ?", [entry.id]);
+      const scheduleId = entry.id;
+      if (scheduleId === undefined) {
+        throw new Error('Scheduled entry missing id');
+      }
+      await conn.execute("UPDATE blog_schedules SET status = 'published' WHERE id = ?", [scheduleId]);
     }
     await conn.commit();
     return due.length;

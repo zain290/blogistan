@@ -196,6 +196,11 @@ export default function App() {
   const [showFacebookScheduleModal, setShowFacebookScheduleModal] = useState(false);
   const [facebookScheduleTime, setFacebookScheduleTime] = useState('');
   const [facebookScheduleError, setFacebookScheduleError] = useState('');
+  const [facebookPostsVisible, setFacebookPostsVisible] = useState(3);
+  const [facebookSchedulesVisible, setFacebookSchedulesVisible] = useState(3);
+  const [editingFacebookScheduleId, setEditingFacebookScheduleId] = useState<number | null>(null);
+  const [editingFacebookScheduleTime, setEditingFacebookScheduleTime] = useState('');
+  const [editingFacebookScheduleText, setEditingFacebookScheduleText] = useState('');
   const [scheduledBlogs, setScheduledBlogs] = useState<ScheduleEntry[]>([]);
   const QUEUE_PAGE_SIZE = 10;
   const [queueHasMore, setQueueHasMore] = useState(true);
@@ -1037,6 +1042,54 @@ export default function App() {
     }
   };
 
+  const startFacebookScheduleEdit = (row: any) => {
+    setEditingFacebookScheduleId(Number(row.id));
+    setEditingFacebookScheduleTime(toLocalInputValue(row.scheduled_for));
+    setEditingFacebookScheduleText(String(row.text || ''));
+  };
+
+  const cancelFacebookScheduleEdit = () => {
+    setEditingFacebookScheduleId(null);
+    setEditingFacebookScheduleTime('');
+    setEditingFacebookScheduleText('');
+  };
+
+  const saveFacebookScheduleEdit = async () => {
+    if (editingFacebookScheduleId === null) return;
+    if (!editingFacebookScheduleTime) {
+      setFacebookScheduleError('Please select a schedule time');
+      return;
+    }
+    try {
+      await fetch(`/api/facebook-schedules/${editingFacebookScheduleId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          scheduledFor: toMysqlLocalDateTime(editingFacebookScheduleTime),
+          text: editingFacebookScheduleText,
+        }),
+      });
+      await fetchFacebookSchedules();
+      cancelFacebookScheduleEdit();
+    } catch (error) {
+      console.error('Failed to update Facebook schedule:', error);
+      setFacebookScheduleError('Failed to save changes.');
+    }
+  };
+
+  const deleteFacebookSchedule = async (id: number) => {
+    try {
+      await fetch(`/api/facebook-schedules/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      await fetchFacebookSchedules();
+    } catch (error) {
+      console.error('Failed to delete Facebook schedule:', error);
+    }
+  };
+
   const uploadFacebookPost = async (post: FacebookPost) => {
     const payload = {
       title: blog?.title || manualTopic || 'Untitled post',
@@ -1102,6 +1155,8 @@ export default function App() {
     fetchSavedBlogs(true);
     fetchFacebookPosts();
     fetchFacebookSchedules();
+    setFacebookPostsVisible(3);
+    setFacebookSchedulesVisible(3);
   }, [view]);
 
   const handleOpenUploadOptions = () => {
@@ -2348,31 +2403,6 @@ const handleUpload = async () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4">
               <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
-                  <div className="text-sm font-bold text-zinc-800">Uploaded Facebook Posts</div>
-                  <button
-                    onClick={fetchFacebookPosts}
-                    className="px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-zinc-600 bg-zinc-100 hover:bg-zinc-200"
-                  >
-                    Refresh
-                  </button>
-                </div>
-                {facebookPostsLoading ? (
-                  <p className="text-xs text-zinc-400">Loading...</p>
-                ) : facebookPosts.length === 0 ? (
-                  <p className="text-xs text-zinc-400">No uploaded Facebook posts yet.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {facebookPosts.slice(0, 6).map((row) => (
-                      <div key={`fbp-${row.id}`} className="border border-black/5 rounded-2xl p-3 bg-zinc-50">
-                        <div className="text-xs font-semibold text-zinc-700">{row.title}</div>
-                        <div className="text-[11px] text-zinc-500 line-clamp-2">{row.text}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
                   <div className="text-sm font-bold text-zinc-800">Scheduled Facebook Posts</div>
                   <button
                     onClick={fetchFacebookSchedules}
@@ -2387,13 +2417,108 @@ const handleUpload = async () => {
                   <p className="text-xs text-zinc-400">No scheduled Facebook posts yet.</p>
                 ) : (
                   <div className="space-y-3">
-                    {facebookSchedules.slice(0, 6).map((row) => (
-                      <div key={`fbs-${row.id}`} className="border border-black/5 rounded-2xl p-3 bg-zinc-50">
-                        <div className="text-xs font-semibold text-zinc-700">{row.title}</div>
-                        <div className="text-[11px] text-zinc-500 line-clamp-2">{row.text}</div>
-                        <div className="text-[10px] text-zinc-400">{formatScheduleLabel(row.scheduled_for)}</div>
+                    {facebookSchedules.slice(0, facebookSchedulesVisible).map((row) => (
+                      <div key={`fbs-${row.id}`} className="border border-black/5 rounded-2xl p-3 bg-zinc-50 space-y-2">
+                        {editingFacebookScheduleId === row.id ? (
+                          <>
+                            <div className="text-xs font-semibold text-zinc-700">{row.title}</div>
+                            <input
+                              type="datetime-local"
+                              value={editingFacebookScheduleTime}
+                              onChange={(e) => {
+                                setEditingFacebookScheduleTime(e.target.value);
+                                if (facebookScheduleError) setFacebookScheduleError('');
+                              }}
+                              className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                            />
+                            <textarea
+                              value={editingFacebookScheduleText}
+                              onChange={(e) => setEditingFacebookScheduleText(e.target.value)}
+                              rows={4}
+                              className="w-full px-3 py-2 bg-white border border-black/10 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                            />
+                            {facebookScheduleError ? (
+                              <p className="text-[11px] text-red-500">{facebookScheduleError}</p>
+                            ) : null}
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={saveFacebookScheduleEdit}
+                                className="px-3 py-1.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white hover:brightness-95"
+                              >
+                                Save
+                              </button>
+                              <button
+                                onClick={cancelFacebookScheduleEdit}
+                                className="px-3 py-1.5 rounded-full text-[10px] font-bold bg-zinc-200 text-zinc-700 hover:bg-zinc-300"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="text-xs font-semibold text-zinc-700">{row.title}</div>
+                            <div className="text-[11px] text-zinc-500 line-clamp-2">{row.text}</div>
+                            <div className="text-[10px] text-zinc-400">{formatScheduleLabel(row.scheduled_for)}</div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => startFacebookScheduleEdit(row)}
+                                className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-amber-600 bg-amber-50 hover:bg-amber-100 transition-colors"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => deleteFacebookSchedule(row.id)}
+                                className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-red-500 bg-red-50 hover:bg-red-100 transition-colors"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     ))}
+                    {facebookSchedules.length > facebookSchedulesVisible && (
+                      <button
+                        onClick={() => setFacebookSchedulesVisible((prev) => prev + 3)}
+                        className="w-full py-2 rounded-full text-xs font-bold bg-white border border-black/10 text-zinc-700 hover:bg-zinc-100 transition-all"
+                      >
+                        Show More
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-sm space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-bold text-zinc-800">Uploaded Facebook Posts</div>
+                  <button
+                    onClick={fetchFacebookPosts}
+                    className="px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-zinc-600 bg-zinc-100 hover:bg-zinc-200"
+                  >
+                    Refresh
+                  </button>
+                </div>
+                {facebookPostsLoading ? (
+                  <p className="text-xs text-zinc-400">Loading...</p>
+                ) : facebookPosts.length === 0 ? (
+                  <p className="text-xs text-zinc-400">No uploaded Facebook posts yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {facebookPosts.slice(0, facebookPostsVisible).map((row) => (
+                      <div key={`fbp-${row.id}`} className="border border-black/5 rounded-2xl p-3 bg-zinc-50">
+                        <div className="text-xs font-semibold text-zinc-700">{row.title}</div>
+                        <div className="text-[11px] text-zinc-500 line-clamp-2">{row.text}</div>
+                      </div>
+                    ))}
+                    {facebookPosts.length > facebookPostsVisible && (
+                      <button
+                        onClick={() => setFacebookPostsVisible((prev) => prev + 3)}
+                        className="w-full py-2 rounded-full text-xs font-bold bg-white border border-black/10 text-zinc-700 hover:bg-zinc-100 transition-all"
+                      >
+                        Show More
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
