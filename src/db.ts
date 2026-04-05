@@ -25,6 +25,7 @@ type BlogRow = {
   image_url?: string | null;
   category?: string | null;
   sources_json?: string | null;
+  facebook_post_json?: string | null;
   likes?: number;
   created_at?: string;
 };
@@ -36,6 +37,7 @@ type ScheduleRow = {
   image_url?: string | null;
   category?: string | null;
   sources_json?: string | null;
+  facebook_post_json?: string | null;
   likes?: number;
   scheduled_for: string;
   status?: 'scheduled' | 'published' | 'canceled';
@@ -92,6 +94,7 @@ async function initDatabase() {
       image_url LONGTEXT,
       category TEXT,
       sources_json LONGTEXT,
+      facebook_post_json LONGTEXT,
       likes INT NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -106,6 +109,7 @@ async function initDatabase() {
       image_url LONGTEXT,
       category TEXT,
       sources_json LONGTEXT,
+      facebook_post_json LONGTEXT,
       likes INT NOT NULL DEFAULT 0,
       scheduled_for DATETIME NOT NULL,
       status ENUM('scheduled','published','canceled') NOT NULL DEFAULT 'scheduled',
@@ -175,6 +179,15 @@ async function initDatabase() {
   }
 
   try {
+    await pool.execute(`ALTER TABLE blogs ADD COLUMN facebook_post_json LONGTEXT`);
+    console.log('Added facebook_post_json column to blogs');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('facebook_post_json column update skipped:', e.message);
+    }
+  }
+
+  try {
     await pool.execute(`ALTER TABLE blogs ADD COLUMN schedule_id INT NULL`);
     console.log('Added schedule_id column to blogs');
   } catch (e: any) {
@@ -198,6 +211,15 @@ async function initDatabase() {
   } catch (e: any) {
     if (e.code !== 'ER_DUP_FIELDNAME') {
       console.log('sources_json column update skipped:', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blog_schedules ADD COLUMN facebook_post_json LONGTEXT`);
+    console.log('Added facebook_post_json column to blog_schedules');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('facebook_post_json column update skipped:', e.message);
     }
   }
   
@@ -246,7 +268,7 @@ export async function getBlogsAdminPage(limit: number, offset: number = 0) {
   const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 200));
   const safeOffset = Math.max(0, Math.trunc(offset));
   const [rows] = await pool.execute<mysql.RowDataPacket[]>(
-    `SELECT id, topic, category, image_url, created_at, likes
+    `SELECT id, topic, category, image_url, created_at, likes, facebook_post_json
      FROM blogs
      ORDER BY created_at DESC
      LIMIT ${safeLimit} OFFSET ${safeOffset}`
@@ -264,8 +286,8 @@ export async function getBlogById(id: number) {
 export async function insertBlog(row: BlogRow) {
   const pool = getPool();
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'INSERT INTO blogs (topic, content, seo_data, image_url, category, sources_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.likes ?? 0]
+    'INSERT INTO blogs (topic, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0]
   );
   
   const insertedId = Number(result.insertId);
@@ -298,8 +320,8 @@ export async function deleteBlogById(id: number) {
 export async function updateBlogById(id: number, row: BlogRow) {
   const pool = getPool();
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'UPDATE blogs SET topic = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, likes = COALESCE(?, likes) WHERE id = ?',
-    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.likes ?? null, id]
+    'UPDATE blogs SET topic = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, facebook_post_json = ?, likes = COALESCE(?, likes) WHERE id = ?',
+    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? null, id]
   );
 
   if (blogsCache && blogByIdCache) {
@@ -317,8 +339,8 @@ export async function updateBlogById(id: number, row: BlogRow) {
 export async function insertSchedule(row: ScheduleRow) {
   const pool = getPool();
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'INSERT INTO blog_schedules (topic, content, seo_data, image_url, category, sources_json, likes, scheduled_for, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.likes ?? 0, row.scheduled_for, row.status || 'scheduled']
+    'INSERT INTO blog_schedules (topic, content, seo_data, image_url, category, sources_json, facebook_post_json, likes, scheduled_for, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0, row.scheduled_for, row.status || 'scheduled']
   );
   return Number(result.insertId);
 }
@@ -458,6 +480,7 @@ export async function updateScheduleById(id: number, row: Partial<ScheduleRow>) 
   add('image_url', row.image_url);
   add('category', row.category);
   add('sources_json', row.sources_json);
+  add('facebook_post_json', row.facebook_post_json);
   add('likes', row.likes);
   add('scheduled_for', row.scheduled_for);
   add('status', row.status);
@@ -489,6 +512,7 @@ export async function publishDueSchedules(
     const due = rows as ScheduleRow[];
     for (const entry of due) {
       let mappedImageUrl = entry.image_url || null;
+      let mappedFacebookPost = entry.facebook_post_json || null;
       if (mapImageUrl) {
         try {
           mappedImageUrl = await mapImageUrl(entry);
@@ -497,9 +521,20 @@ export async function publishDueSchedules(
           mappedImageUrl = entry.image_url || null;
         }
       }
+      if (mappedFacebookPost) {
+        try {
+          const parsed = JSON.parse(mappedFacebookPost);
+          if (parsed && typeof parsed === 'object') {
+            parsed.imageUrl = mappedImageUrl || parsed.imageUrl;
+            mappedFacebookPost = JSON.stringify(parsed);
+          }
+        } catch {
+          mappedFacebookPost = entry.facebook_post_json || null;
+        }
+      }
       const [result] = await conn.execute<mysql.ResultSetHeader>(
-        'INSERT INTO blogs (schedule_id, topic, content, seo_data, image_url, category, sources_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [entry.id ?? null, entry.topic, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, entry.likes ?? 0]
+        'INSERT INTO blogs (schedule_id, topic, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [entry.id ?? null, entry.topic, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, mappedFacebookPost || null, entry.likes ?? 0]
       );
       if (blogsCache && blogByIdCache) {
         const insertedId = Number(result.insertId);

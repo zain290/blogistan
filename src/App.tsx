@@ -115,6 +115,13 @@ export default function App() {
     relatedTopics: string[];
     searchVolumeInsights: string;
   }
+  interface FacebookPost {
+    text: string;
+    hashtags: string[];
+    link: string;
+    imageUrl?: string;
+    pageName?: string;
+  }
   interface BlogPost {
     title: string;
     content: string;
@@ -122,6 +129,7 @@ export default function App() {
     seo: SEOData;
     imageUrl?: string;
     sources?: string[];
+    facebookPost?: FacebookPost;
   }
   interface ScheduleEntry {
     id: number;
@@ -133,6 +141,7 @@ export default function App() {
     scheduledFor: string;
     status: 'scheduled' | 'published' | 'canceled';
     sources?: string[];
+    facebookPost?: FacebookPost;
   }
   interface FeedbackMessage {
     id: number;
@@ -161,7 +170,7 @@ export default function App() {
   const [uploadSuccess, setUploadSuccess] = useState(false); // Success feedback for upload
   const [selectedStyle, setSelectedStyle] = useState('illustrative'); // Current image style
   const [regeneratingImage, setRegeneratingImage] = useState(false); // Specific loading for image regeneration
-  const [view, setView] = useState<'generator' | 'history' | 'manual' | 'feedback'>('generator'); // Toggle between generator, manual editor, saved blogs, and feedback
+  const [view, setView] = useState<'generator' | 'history' | 'manual' | 'feedback' | 'facebook'>('generator'); // Toggle between generator, manual editor, saved blogs, feedback, and facebook history
   const [savedBlogs, setSavedBlogs] = useState<any[]>([]); // List of blogs from the DB
   const SAVED_PAGE_SIZE = 12;
   const [savedHasMore, setSavedHasMore] = useState(true);
@@ -202,6 +211,10 @@ export default function App() {
   const [manualSearchVolumeInsights, setManualSearchVolumeInsights] = useState('');
   const [manualSources, setManualSources] = useState('');
   const [manualCategory, setManualCategory] = useState('');
+  const [manualFacebookText, setManualFacebookText] = useState('');
+  const [manualFacebookLink, setManualFacebookLink] = useState('');
+  const [manualFacebookHashtags, setManualFacebookHashtags] = useState('');
+  const [manualFacebookImageUrl, setManualFacebookImageUrl] = useState('');
   const [manualCategoryError, setManualCategoryError] = useState('');
   const [manualUploading, setManualUploading] = useState(false);
   const [manualUploadSuccess, setManualUploadSuccess] = useState(false);
@@ -230,13 +243,18 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string' && blog) {
-        setBlog({ ...blog, imageUrl: reader.result });
+        setBlog({
+          ...blog,
+          imageUrl: reader.result,
+          facebookPost: blog.facebookPost ? { ...blog.facebookPost, imageUrl: reader.result } : blog.facebookPost,
+        });
       }
     };
     reader.readAsDataURL(file);
   };
 
   const manualImageInputRef = useRef<HTMLInputElement>(null);
+  const manualFacebookImageInputRef = useRef<HTMLInputElement>(null);
 
   /**
    * FEATURE: FETCH SAVED BLOGS
@@ -476,7 +494,11 @@ export default function App() {
       });
       if (!res.ok) throw new Error('Image generation failed');
       const { imageUrl } = await res.json();
-      setBlog({ ...blog, imageUrl });
+      setBlog({
+        ...blog,
+        imageUrl,
+        facebookPost: blog.facebookPost ? { ...blog.facebookPost, imageUrl } : blog.facebookPost,
+      });
     } catch (error) {
       console.error("Image regeneration failed:", error);
       alert("Failed to regenerate image.");
@@ -527,6 +549,123 @@ export default function App() {
   const normalizeSources = (sources: string[]) => {
     const cleaned = sources.map((s) => s.trim()).filter(Boolean);
     return Array.from(new Set(cleaned));
+  };
+
+  const stripMarkdownText = (input: string) => {
+    if (!input) return '';
+    let text = String(input);
+    text = text.replace(/```[\s\S]*?```/g, ' ');
+    text = text.replace(/`([^`]+)`/g, '$1');
+    text = text.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
+    text = text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    text = text.replace(/^>\s+/gm, '');
+    text = text.replace(/^#{1,6}\s+/gm, '');
+    text = text.replace(/^[-*]\s+/gm, '');
+    text = text.replace(/[*_~]+/g, '');
+    text = text.replace(/\s+/g, ' ').trim();
+    return text;
+  };
+
+  const extractTopLines = (content: string, count: number = 2) => {
+    const cleaned = stripMarkdownText(convertHtmlToMarkdown(content || ''));
+    if (!cleaned) return [];
+    const sentences = cleaned.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    if (sentences.length >= count) return sentences.slice(0, count);
+    const lines = cleaned.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    return lines.slice(0, count);
+  };
+
+  const makeCatchyLines = (lines: string[], topicValue: string) => {
+    if (!lines || lines.length === 0) return [`Fresh insights on ${topicValue}.`, 'Here’s the key takeaway you can act on.'];
+    if (lines.length === 1) {
+      const base = lines[0].replace(/\s+/g, ' ').trim();
+      return [base, 'Here’s the key takeaway you can act on.'];
+    }
+    const first = lines[0].replace(/\s+/g, ' ').trim();
+    const second = lines[1].replace(/\s+/g, ' ').trim();
+    return [
+      first.startsWith('Hook:') ? first : `Hook: ${first}`,
+      second.startsWith('Why it matters') ? second : `Why it matters: ${second}`,
+    ];
+  };
+
+  const toHashtag = (value: string) => {
+    const words = String(value || '')
+      .split(/[^a-zA-Z0-9]+/)
+      .map((w) => w.trim())
+      .filter(Boolean);
+    if (words.length === 0) return '';
+    const merged = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+    return merged ? `#${merged}` : '';
+  };
+
+  const buildHashtags = (topicValue: string, seoValue: SEOData, limit: number = 10) => {
+    const fixed = [toHashtag('blogistan'), toHashtag(topicValue), toHashtag('viral')].filter(Boolean);
+    const candidates = [...(seoValue?.trendingKeywords || []), ...(seoValue?.relatedTopics || [])];
+    const dynamic: string[] = [];
+    for (const item of candidates) {
+      const tag = toHashtag(item);
+      if (tag && !fixed.includes(tag) && !dynamic.includes(tag)) {
+        dynamic.push(tag);
+      }
+    }
+    return [...fixed, ...dynamic].slice(0, limit);
+  };
+
+  const buildDefaultFacebookLink = () => {
+    if (typeof window === 'undefined') return '/blog_website';
+    return `${window.location.origin}/blog_website`;
+  };
+
+  const normalizeFacebookPostInput = (raw: any, fallback?: FacebookPost | null): FacebookPost | null => {
+    if (!raw || typeof raw !== 'object') return fallback ?? null;
+    const text = typeof raw.text === 'string' ? raw.text.trim() : (fallback?.text || '');
+    const hashtags = Array.isArray(raw.hashtags)
+      ? raw.hashtags.map((t: any) => String(t || '').trim()).filter(Boolean)
+      : (fallback?.hashtags || []);
+    const link = typeof raw.link === 'string' && raw.link.trim() ? raw.link.trim() : (fallback?.link || '');
+    const imageUrl = typeof raw.imageUrl === 'string' && raw.imageUrl.trim() ? raw.imageUrl.trim() : fallback?.imageUrl;
+    const pageName = typeof raw.pageName === 'string' && raw.pageName.trim() ? raw.pageName.trim() : fallback?.pageName;
+    const uniqueTags = Array.from(new Set(hashtags));
+    if (!text && !link && uniqueTags.length === 0) return fallback ?? null;
+    return { text, hashtags: uniqueTags, link, imageUrl, pageName };
+  };
+
+  const buildFacebookPostDraft = (opts: { topic: string; content: string; seo: SEOData; imageUrl?: string; link?: string }): FacebookPost => {
+    const link = opts.link || buildDefaultFacebookLink();
+    const lines = makeCatchyLines(extractTopLines(opts.content, 2), opts.topic);
+    const body = `${lines.length ? lines.join('\n') : `Fresh insights on ${opts.topic}.`}\n\nRead the full post: ${link}`;
+    return {
+      text: body,
+      hashtags: buildHashtags(opts.topic, opts.seo),
+      link,
+      imageUrl: opts.imageUrl,
+      pageName: 'Blogistan',
+    };
+  };
+
+  const buildManualFacebookPost = () => {
+    const seo = buildManualSeoData();
+    const base = buildFacebookPostDraft({
+      topic: manualTopic.trim() || 'Untitled post',
+      content: manualContent.trim(),
+      seo,
+      imageUrl: manualFacebookImageUrl.trim() || manualImageUrl.trim() || undefined,
+      link: manualFacebookLink.trim() || undefined,
+    });
+    const text = manualFacebookText.trim() || base.text;
+    const link = manualFacebookLink.trim() || base.link;
+    const tags = manualFacebookHashtags
+      .split(/[\s,]+/)
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`));
+    return {
+      ...base,
+      text,
+      link,
+      hashtags: tags.length ? Array.from(new Set(tags)) : base.hashtags,
+    };
   };
 
   const parseSourcesInput = (raw: string) =>
@@ -709,14 +848,23 @@ export default function App() {
     const titleBlock = extractMarkdownTitle(content, String(candidate?.title || topic || 'Untitled post'));
     content = titleBlock.content || content;
     const excerpt = String(candidate?.excerpt || '').trim() || content.split(/\s+/).slice(0, 28).join(' ');
+    const normalizedFacebookPost = normalizeFacebookPostInput(candidate?.facebookPost || candidate?.facebook_post, null);
+    const resolvedFacebookPost = normalizedFacebookPost || buildFacebookPostDraft({
+      topic: titleBlock.title,
+      content,
+      seo: candidate?.seo || emptySeo,
+      imageUrl: candidate?.imageUrl,
+    });
 
+    const resolvedImageUrl = candidate?.imageUrl || candidate?.facebookPost?.imageUrl;
     return {
       title: titleBlock.title,
       content,
       excerpt,
       seo: candidate?.seo || emptySeo,
-      imageUrl: candidate?.imageUrl,
+      imageUrl: resolvedImageUrl,
       sources: candidate?.sources,
+      facebookPost: resolvedFacebookPost,
     };
   };
 
@@ -737,6 +885,17 @@ export default function App() {
         parsedSources = [];
       }
     }
+    let parsedFacebookPost: FacebookPost | null = null;
+    if (row?.facebook_post_json) {
+      try {
+        parsedFacebookPost = normalizeFacebookPostInput(JSON.parse(row.facebook_post_json), null);
+      } catch {
+        parsedFacebookPost = null;
+      }
+    }
+    if (!parsedFacebookPost && row?.facebookPost) {
+      parsedFacebookPost = normalizeFacebookPostInput(row.facebookPost, null);
+    }
     return {
       id: Number(row.id),
       title: row.topic,
@@ -747,7 +906,37 @@ export default function App() {
       scheduledFor: row.scheduled_for,
       status: row.status || 'scheduled',
       sources: parsedSources,
+      facebookPost: parsedFacebookPost || buildFacebookPostDraft({
+        topic: row.topic || 'Untitled post',
+        content: row.content || '',
+        seo: parsedSeo,
+        imageUrl: row.image_url || undefined,
+      }),
     };
+  };
+
+  const getFacebookPostFromRow = (row: any): FacebookPost | null => {
+    if (!row) return null;
+    if (row.facebook_post_json) {
+      try {
+        return normalizeFacebookPostInput(JSON.parse(row.facebook_post_json), null);
+      } catch {
+        return null;
+      }
+    }
+    if (row.facebookPost) {
+      return normalizeFacebookPostInput(row.facebookPost, null);
+    }
+    if (row.content) {
+      const seo = row.seo_data ? (() => { try { return JSON.parse(row.seo_data); } catch { return emptySeo; } })() : emptySeo;
+      return buildFacebookPostDraft({
+        topic: row.topic || 'Untitled post',
+        content: row.content,
+        seo,
+        imageUrl: row.image_url,
+      });
+    }
+    return null;
   };
 
   const mergeSchedulesById = (existing: ScheduleEntry[], incoming: ScheduleEntry[]) => {
@@ -895,6 +1084,15 @@ export default function App() {
         scheduleSource === 'manual' ? applyHardBreaksOutsideCode(manualContent.trim()) : blog!.content,
         sources
       );
+      const facebookPost =
+        scheduleSource === 'manual'
+          ? buildManualFacebookPost()
+          : blog!.facebookPost || buildFacebookPostDraft({
+              topic: blog!.title,
+              content: blog!.content,
+              seo: blog!.seo,
+              imageUrl: blog!.imageUrl,
+            });
       await fetch('/api/schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -907,6 +1105,7 @@ export default function App() {
           category: normalizedCategory,
           scheduledFor: toMysqlLocalDateTime(scheduleTime),
           sources,
+          facebookPost,
         }),
       });
       await fetchScheduledBlogs();
@@ -1020,6 +1219,12 @@ export default function App() {
     if (viewingScheduleId === null || !blog) return;
     const sources = normalizeSources(blog.sources || []);
     const contentWithSources = appendSourceCitation(blog.content, sources);
+    const facebookPost = blog.facebookPost || buildFacebookPostDraft({
+      topic: blog.title,
+      content: blog.content,
+      seo: blog.seo,
+      imageUrl: blog.imageUrl,
+    });
     setIsScheduling(true);
     try {
       const response = await fetch(`/api/schedules/${viewingScheduleId}`, {
@@ -1033,6 +1238,7 @@ export default function App() {
           imageUrl: blog.imageUrl,
           category: category,
           sources,
+          facebookPost,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -1071,6 +1277,12 @@ export default function App() {
             seo: full.seo || emptySeo,
             imageUrl: full.imageUrl,
             sources: full.sources || [],
+            facebookPost: full.facebookPost || buildFacebookPostDraft({
+              topic: full.title,
+              content: full.content,
+              seo: full.seo || emptySeo,
+              imageUrl: full.imageUrl,
+            }),
           });
           setTopic(full.title);
           setCategory(full.category);
@@ -1140,6 +1352,12 @@ const handleUpload = async () => {
   try {
     const sources = normalizeSources(blog.sources || []);
     const contentWithSources = appendSourceCitation(blog.content, sources);
+    const facebookPost = blog.facebookPost || buildFacebookPostDraft({
+      topic: blog.title,
+      content: blog.content,
+      seo: blog.seo,
+      imageUrl: blog.imageUrl,
+    });
     const response = await fetch('/api/blogs/upload', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1151,6 +1369,7 @@ const handleUpload = async () => {
         imageUrl: blog.imageUrl,
         category: catResult.categories.join(', '), // Normalized string for your DB
         sources,
+        facebookPost,
       }),
     });
     if (response.ok) {
@@ -1192,6 +1411,7 @@ const handleUpload = async () => {
     const seoData: SEOData = buildManualSeoData();
     const sources = parseSourcesInput(manualSources);
     const contentWithSources = appendSourceCitation(applyHardBreaksOutsideCode(trimmedContent), sources);
+    const facebookPost = buildManualFacebookPost();
 
     setManualCategoryError('');
     setManualUploading(true);
@@ -1207,6 +1427,7 @@ const handleUpload = async () => {
           imageUrl: manualImageUrl.trim() || undefined,
           category: catResult.categories.join(', '),
           sources,
+          facebookPost,
         }),
       });
 
@@ -1215,6 +1436,10 @@ const handleUpload = async () => {
         setView('generator');
         setStep('idle');
         setManualSources('');
+        setManualFacebookText('');
+        setManualFacebookLink('');
+        setManualFacebookHashtags('');
+        setManualFacebookImageUrl('');
         setTimeout(() => setManualUploadSuccess(false), 3000);
       }
     } catch (error) {
@@ -1230,6 +1455,17 @@ const handleUpload = async () => {
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setManualImageUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleManualFacebookImageFile = (file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setManualFacebookImageUrl(reader.result);
       }
     };
     reader.readAsDataURL(file);
@@ -1267,12 +1503,68 @@ const handleUpload = async () => {
     }
   };
 
+  const openBlogDetails = async (id: number) => {
+    try {
+      setIsNavigating(true);
+      const res = await fetch(`/api/blogs/${id}`);
+      if (!res.ok) throw new Error('Failed to load blog');
+      const full = await res.json();
+      const seo = full?.seo_data ? JSON.parse(full.seo_data) : { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
+      let sources: string[] = [];
+      if (full?.sources_json) {
+        try {
+          sources = JSON.parse(full.sources_json);
+        } catch {
+          sources = [];
+        }
+      }
+      let facebookPost: FacebookPost | null = null;
+      if (full?.facebook_post_json) {
+        try {
+          facebookPost = normalizeFacebookPostInput(JSON.parse(full.facebook_post_json), null);
+        } catch {
+          facebookPost = null;
+        }
+      }
+      setBlog({
+        title: full.topic,
+        content: full.content,
+        excerpt: '',
+        seo,
+        imageUrl: full.image_url,
+        sources,
+        facebookPost: facebookPost || buildFacebookPostDraft({
+          topic: full.topic,
+          content: full.content,
+          seo,
+          imageUrl: full.image_url,
+        }),
+      });
+      setSelectedBlogId(full.id);
+      setViewingScheduleId(null);
+      setSelectedBlogCategory(full.category || '');
+      setTopic(full.topic);
+      setStep('final');
+      triggerNavigation('generator');
+    } catch (error) {
+      console.error('Failed to load blog details:', error);
+    } finally {
+      setIsNavigating(false);
+    }
+  };
+
   const handleUpdateBlog = async () => {
     if (!blog || selectedBlogId === null) return;
     setUpdatingBlog(true);
     try {
       const sources = normalizeSources(blog.sources || []);
       const contentWithSources = appendSourceCitation(blog.content, sources);
+      const facebookPost = blog.facebookPost || buildFacebookPostDraft({
+        topic: blog.title,
+        content: blog.content,
+        seo: blog.seo,
+        imageUrl: blog.imageUrl,
+      });
       const response = await fetch(`/api/blogs/${selectedBlogId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -1284,6 +1576,7 @@ const handleUpload = async () => {
           imageUrl: blog.imageUrl,
           category: selectedBlogCategory,
           sources,
+          facebookPost,
         }),
       });
       if (response.ok) {
@@ -1337,6 +1630,36 @@ const handleUpload = async () => {
     setIsEditing(false);
   };
 
+  const updateFacebookPost = (patch: Partial<FacebookPost>) => {
+    setBlog((prev) => {
+      if (!prev) return prev;
+      const current = prev.facebookPost || buildFacebookPostDraft({
+        topic: prev.title,
+        content: prev.content,
+        seo: prev.seo,
+        imageUrl: prev.imageUrl,
+      });
+      return { ...prev, facebookPost: { ...current, ...patch } };
+    });
+  };
+
+  const syncFacebookPostFromBlog = () => {
+    setBlog((prev) => {
+      if (!prev) return prev;
+      const link = prev.facebookPost?.link || buildDefaultFacebookLink();
+      return {
+        ...prev,
+        facebookPost: buildFacebookPostDraft({
+          topic: prev.title,
+          content: prev.content,
+          seo: prev.seo,
+          imageUrl: prev.imageUrl,
+          link,
+        }),
+      };
+    });
+  };
+
   const sortedScheduledBlogs = useMemo(() => {
     return [...scheduledBlogs].sort((a, b) => {
       const timeA = new Date(a.scheduledFor).getTime();
@@ -1349,6 +1672,32 @@ const handleUpload = async () => {
       return (b.id || 0) - (a.id || 0);
     });
   }, [scheduledBlogs]);
+
+  const facebookPreview = blog
+    ? blog.facebookPost || buildFacebookPostDraft({
+        topic: blog.title,
+        content: blog.content,
+        seo: blog.seo,
+        imageUrl: blog.imageUrl,
+        link: blog.facebookPost?.link,
+      })
+    : null;
+
+  const manualFacebookPreview = useMemo(() => {
+    if (!manualTopic.trim() && !manualContent.trim()) return null;
+    return buildManualFacebookPost();
+  }, [
+    manualTopic,
+    manualContent,
+    manualImageUrl,
+    manualFacebookImageUrl,
+    manualTrendingKeywords,
+    manualRelatedTopics,
+    manualSearchVolumeInsights,
+    manualFacebookText,
+    manualFacebookLink,
+    manualFacebookHashtags,
+  ]);
 
   const showLottieOverlay =
     loading || uploading || manualUploading || updatingBlog || regeneratingImage || isNavigating || isScheduling;
@@ -1407,6 +1756,15 @@ const handleUpload = async () => {
                 Saved Blogs
               </button>
               <button 
+                onClick={() => { triggerNavigation('facebook'); fetchSavedBlogs(true); }}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
+                  view === 'facebook' ? "bg-white shadow-sm text-[#E8391D]" : "text-zinc-500 hover:text-zinc-800"
+                )}
+              >
+                Facebook Posts
+              </button>
+              <button 
                 onClick={() => { triggerNavigation('feedback'); fetchFeedbackMessages(); }}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-sm font-medium transition-all",
@@ -1450,6 +1808,7 @@ const handleUpload = async () => {
                       { key: 'generator', label: 'Generator', action: () => triggerNavigation('generator') },
                       { key: 'manual', label: 'Manual', action: () => triggerNavigation('manual') },
                       { key: 'history', label: 'Saved Blogs', action: () => { triggerNavigation('history'); fetchSavedBlogs(true); } },
+                      { key: 'facebook', label: 'Facebook Posts', action: () => { triggerNavigation('facebook'); fetchSavedBlogs(true); } },
                       { key: 'feedback', label: 'Feedback', action: () => { triggerNavigation('feedback'); fetchFeedbackMessages(); } },
                       { key: 'queue', label: 'Queue', action: () => handleOpenScheduleQueue() },
                     ].map((item) => (
@@ -1701,41 +2060,7 @@ const handleUpload = async () => {
                         </div>
                         <h3 className="text-xl font-bold leading-tight line-clamp-2">{b.topic}</h3>
                         <button 
-                          onClick={async () => {
-                            try {
-                              setIsNavigating(true);
-                              const res = await fetch(`/api/blogs/${b.id}`);
-                              if (!res.ok) throw new Error('Failed to load blog');
-                              const full = await res.json();
-                              const seo = full?.seo_data ? JSON.parse(full.seo_data) : { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
-                              let sources: string[] = [];
-                              if (full?.sources_json) {
-                                try {
-                                  sources = JSON.parse(full.sources_json);
-                                } catch {
-                                  sources = [];
-                                }
-                              }
-                              setBlog({
-                                title: full.topic,
-                                content: full.content,
-                                excerpt: '',
-                                seo,
-                                imageUrl: full.image_url,
-                                sources,
-                              });
-                              setSelectedBlogId(full.id);
-                              setViewingScheduleId(null);
-                              setSelectedBlogCategory(full.category || '');
-                              setTopic(full.topic);
-                              setStep('final');
-                              triggerNavigation('generator');
-                            } catch (error) {
-                              console.error('Failed to load blog details:', error);
-                            } finally {
-                              setIsNavigating(false);
-                            }
-                          }}
+                          onClick={() => openBlogDetails(b.id)}
                           className="w-full py-3 bg-zinc-50 text-zinc-600 rounded-xl text-sm font-bold hover:bg-[#E8391D] hover:text-white transition-all flex items-center justify-center gap-2"
                         >
                           View Details
@@ -1761,6 +2086,100 @@ const handleUpload = async () => {
                   </div>
                 )}
               </>
+            )}
+          </motion.div>
+        ) : view === 'facebook' ? (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="space-y-8"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-3xl font-bold tracking-tight">Facebook Posts</h2>
+                <p className="text-zinc-500">Review and reuse your saved Facebook drafts.</p>
+              </div>
+              <button 
+                onClick={() => fetchSavedBlogs(true)}
+                className="p-2 hover:bg-zinc-100 rounded-full transition-colors"
+                title="Refresh"
+              >
+                <RefreshCw size={20} className="text-zinc-400" />
+              </button>
+            </div>
+
+            {savedBlogs.length === 0 ? (
+              <div className="py-20 text-center border-2 border-dashed border-zinc-200 rounded-3xl">
+                <FileText size={48} className="mx-auto text-zinc-200 mb-4" />
+                <p className="text-zinc-400 font-medium">No saved posts yet. Generate and upload a blog to create one.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {savedBlogs.map((row) => {
+                  const post = getFacebookPostFromRow(row);
+                  return (
+                    <motion.div
+                      key={`fb-${row.id}`}
+                      whileHover={{ y: -4 }}
+                      className="bg-white border border-black/5 rounded-3xl p-4 shadow-sm hover:shadow-xl transition-all"
+                    >
+                      <div className="bg-[#F0F2F5] p-4 rounded-2xl">
+                        <div className="bg-white border border-black/10 rounded-2xl overflow-hidden">
+                          <div className="flex items-start gap-3 p-4">
+                            <div className="w-10 h-10 rounded-full bg-[#E7F3FF] text-[#1877F2] font-bold flex items-center justify-center">
+                              {(post?.pageName || 'Blogistan').slice(0, 1)}
+                            </div>
+                            <div className="space-y-0.5">
+                              <div className="text-sm font-bold text-zinc-800">{post?.pageName || 'Blogistan'}</div>
+                              <div className="text-[11px] text-zinc-400">{new Date(row.created_at).toLocaleDateString()}</div>
+                            </div>
+                          </div>
+                          <div className="px-4 pb-3 text-sm text-zinc-700 whitespace-pre-wrap">
+                            {post?.text || 'No Facebook draft stored yet. Open the blog to generate one.'}
+                          </div>
+                          {resolveImageUrl(post?.imageUrl || row.image_url) && (
+                            <div className="aspect-video bg-zinc-100">
+                              <img
+                                src={resolveImageUrl(post?.imageUrl || row.image_url)}
+                                alt={row.topic}
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            </div>
+                          )}
+                          <div className="p-4 border-t border-black/5 bg-zinc-50 space-y-1">
+                            <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                              {(post?.link || buildDefaultFacebookLink()).replace(/^https?:\/\//, '')}
+                            </div>
+                            <div className="text-sm font-semibold text-zinc-700">{row.topic}</div>
+                          </div>
+                          {post?.hashtags?.length ? (
+                            <div className="px-4 py-3 border-t border-black/5 flex flex-wrap gap-2 text-xs text-[#1877F2]">
+                              {post.hashtags.map((tag) => (
+                                <span key={`${row.id}-${tag}`}>{tag}</span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="pt-4 grid grid-cols-2 gap-3">
+                        <button
+                          onClick={() => openBlogDetails(row.id)}
+                          className="py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-black transition-all"
+                        >
+                          Open Blog
+                        </button>
+                        <button
+                          onClick={() => { triggerNavigation('generator'); openBlogDetails(row.id); }}
+                          className="py-2 rounded-xl bg-[#1877F2] text-white text-xs font-bold hover:brightness-95 transition-all"
+                        >
+                          Edit Draft
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
             )}
           </motion.div>
         ) : view === 'manual' ? (
@@ -1905,6 +2324,90 @@ const handleUpload = async () => {
                   />
                 </div>
 
+                <div className="bg-zinc-50/60 border border-black/5 rounded-2xl p-4 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#1877F2]">Facebook Post</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const draft = buildManualFacebookPost();
+                        setManualFacebookText(draft.text);
+                        setManualFacebookLink(draft.link);
+                        setManualFacebookHashtags(draft.hashtags.join(' '));
+                      }}
+                      className="px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-[#1877F2] bg-[#E7F3FF] hover:bg-[#D8ECFF] transition-colors"
+                    >
+                      Generate Draft
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Post Text</label>
+                    <textarea
+                      value={manualFacebookText}
+                      onChange={(e) => setManualFacebookText(e.target.value)}
+                      rows={4}
+                      placeholder="Your Facebook post..."
+                      className="w-full px-3 py-2 bg-white border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Link</label>
+                    <input
+                      value={manualFacebookLink}
+                      onChange={(e) => setManualFacebookLink(e.target.value)}
+                      placeholder={buildDefaultFacebookLink()}
+                      className="w-full px-3 py-2 bg-white border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Hashtags</label>
+                    <input
+                      value={manualFacebookHashtags}
+                      onChange={(e) => setManualFacebookHashtags(e.target.value)}
+                      placeholder="#Blogistan #Viral #YourTopic"
+                      className="w-full px-3 py-2 bg-white border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Facebook Image (optional)</label>
+                    <div className="flex flex-col md:flex-row gap-3">
+                      <input
+                        value={manualFacebookImageUrl}
+                        onChange={(e) => setManualFacebookImageUrl(e.target.value)}
+                        placeholder="https://... or upload"
+                        className="w-full px-3 py-2 bg-white border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                      />
+                      <input
+                        ref={manualFacebookImageInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleManualFacebookImageFile(e.target.files?.[0])}
+                        className="hidden"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => manualFacebookImageInputRef.current?.click()}
+                          className="px-4 py-2 bg-zinc-100 text-zinc-700 rounded-xl text-xs font-bold hover:bg-zinc-200 transition-all whitespace-nowrap"
+                        >
+                          Upload Image
+                        </button>
+                        {manualFacebookImageUrl.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setManualFacebookImageUrl('')}
+                            className="px-3 py-2 bg-zinc-100 text-zinc-700 rounded-xl text-xs font-bold hover:bg-zinc-200 transition-all"
+                            aria-label="Clear Facebook image"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <button
                   onClick={handleOpenManualUploadOptions}
                   disabled={manualUploading || !manualCategory.trim()}
@@ -1953,6 +2456,55 @@ const handleUpload = async () => {
                     </Markdown>
                   </div>
                 </div>
+
+                {manualFacebookPreview && (
+                  <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-xl space-y-4">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#1877F2]">
+                      Facebook Preview
+                    </div>
+                    <div className="bg-[#F0F2F5] p-4 rounded-2xl">
+                      <div className="bg-white border border-black/10 rounded-2xl overflow-hidden">
+                        <div className="flex items-start gap-3 p-4">
+                          <div className="w-11 h-11 rounded-full bg-[#E7F3FF] text-[#1877F2] font-bold flex items-center justify-center">
+                            {(manualFacebookPreview.pageName || 'Blogistan').slice(0, 1)}
+                          </div>
+                          <div className="space-y-0.5">
+                            <div className="text-sm font-bold text-zinc-800">
+                              {manualFacebookPreview.pageName || 'Blogistan'}
+                            </div>
+                            <div className="text-[11px] text-zinc-400">Just now · Public</div>
+                          </div>
+                        </div>
+                        <div className="px-4 pb-3 text-sm text-zinc-700 whitespace-pre-wrap">
+                          {manualFacebookPreview.text}
+                        </div>
+                        {resolveImageUrl(manualFacebookPreview.imageUrl || manualFacebookImageUrl || manualImageUrl) && (
+                          <div className="aspect-video bg-zinc-100">
+                            <img
+                              src={resolveImageUrl(manualFacebookPreview.imageUrl || manualFacebookImageUrl || manualImageUrl)}
+                              alt={manualTopic || 'Manual blog cover'}
+                              className="w-full h-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                        )}
+                        <div className="p-4 border-t border-black/5 bg-zinc-50 space-y-1">
+                          <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                            {(manualFacebookPreview.link || buildDefaultFacebookLink()).replace(/^https?:\/\//, '')}
+                          </div>
+                          <div className="text-sm font-semibold text-zinc-700">{manualTopic || 'Untitled post'}</div>
+                        </div>
+                        {manualFacebookPreview.hashtags?.length ? (
+                          <div className="px-4 py-3 border-t border-black/5 flex flex-wrap gap-2 text-xs text-[#1877F2]">
+                            {manualFacebookPreview.hashtags.map((tag) => (
+                              <span key={`manual-${tag}`}>{tag}</span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </motion.div>
@@ -2320,6 +2872,67 @@ const handleUpload = async () => {
                   </div>
                 </div>
               )}
+
+              {facebookPreview && (
+                <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#1877F2]">
+                      Facebook Preview
+                    </div>
+                    <button
+                      onClick={syncFacebookPostFromBlog}
+                      className="px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-[#1877F2] bg-[#E7F3FF] hover:bg-[#D8ECFF] transition-colors"
+                    >
+                      Sync From Blog
+                    </button>
+                  </div>
+
+                  <div className="bg-[#F0F2F5] p-4 rounded-2xl">
+                    <div className="bg-white border border-black/10 rounded-2xl overflow-hidden">
+                      <div className="flex items-start gap-3 p-4">
+                        <div className="w-11 h-11 rounded-full bg-[#E7F3FF] text-[#1877F2] font-bold flex items-center justify-center">
+                          {(facebookPreview.pageName || 'Blogistan').slice(0, 1)}
+                        </div>
+                        <div className="space-y-0.5">
+                          <div className="text-sm font-bold text-zinc-800">
+                            {facebookPreview.pageName || 'Blogistan'}
+                          </div>
+                          <div className="text-[11px] text-zinc-400">Just now · Public</div>
+                        </div>
+                      </div>
+                      <div className="px-4 pb-3 text-sm text-zinc-700 whitespace-pre-wrap">
+                        {facebookPreview.text}
+                      </div>
+                      {resolveImageUrl(facebookPreview.imageUrl || blog.imageUrl) && (
+                        <div className="aspect-video bg-zinc-100">
+                          <img
+                            src={resolveImageUrl(facebookPreview.imageUrl || blog.imageUrl)}
+                            alt={blog.title}
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+                      )}
+                      <div className="p-4 border-t border-black/5 bg-zinc-50 space-y-1">
+                        <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                          {(facebookPreview.link || buildDefaultFacebookLink()).replace(/^https?:\/\//, '')}
+                        </div>
+                        <div className="text-sm font-semibold text-zinc-700">{blog.title}</div>
+                        <div className="text-xs text-zinc-500 line-clamp-2">
+                          {blog.excerpt || blog.content.split(/\s+/).slice(0, 24).join(' ')}
+                        </div>
+                      </div>
+                      {facebookPreview.hashtags?.length ? (
+                        <div className="px-4 py-3 border-t border-black/5 flex flex-wrap gap-2 text-xs text-[#1877F2]">
+                          {facebookPreview.hashtags.map((tag) => (
+                            <span key={tag}>{tag}</span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-4 space-y-6">
@@ -2353,6 +2966,50 @@ const handleUpload = async () => {
                   </button>
                 </div>
               </div>
+
+              {facebookPreview && (
+                <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg space-y-4">
+                  <div className="flex items-center gap-2 text-[#1877F2]">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#1877F2]" />
+                    <h3 className="font-bold text-lg">Facebook Editor</h3>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Post Text</label>
+                    <textarea
+                      value={facebookPreview.text}
+                      onChange={(e) => updateFacebookPost({ text: e.target.value })}
+                      rows={5}
+                      className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Link</label>
+                    <input
+                      value={facebookPreview.link || buildDefaultFacebookLink()}
+                      onChange={(e) => updateFacebookPost({ link: e.target.value })}
+                      className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Hashtags (space or comma)</label>
+                    <input
+                      value={(facebookPreview.hashtags || []).join(' ')}
+                      onChange={(e) => {
+                        const tags = e.target.value
+                          .split(/[\s,]+/)
+                          .map((tag) => tag.trim())
+                          .filter(Boolean)
+                          .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`));
+                        updateFacebookPost({ hashtags: Array.from(new Set(tags)) });
+                      }}
+                      className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-lg space-y-6 sticky top-24">
                 <div className="flex items-center gap-2 text-[#E8391D]">

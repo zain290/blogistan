@@ -56,6 +56,15 @@ export interface BlogPost {
   seo: SEOData;
   imageUrl?: string;
   sources?: string[];
+  facebookPost?: FacebookPost;
+}
+
+export interface FacebookPost {
+  text: string;
+  hashtags: string[];
+  link: string;
+  imageUrl?: string;
+  pageName?: string;
 }
 
 export interface TrendingTopicItem {
@@ -221,6 +230,21 @@ function convertHtmlToMarkdown(input: string): string {
   return text.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+function stripMarkdown(input: string): string {
+  if (!input) return "";
+  let text = String(input);
+  text = text.replace(/```[\s\S]*?```/g, " ");
+  text = text.replace(/`([^`]+)`/g, "$1");
+  text = text.replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1");
+  text = text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  text = text.replace(/^>\s+/gm, "");
+  text = text.replace(/^#{1,6}\s+/gm, "");
+  text = text.replace(/^[-*]\s+/gm, "");
+  text = text.replace(/[*_~]+/g, "");
+  text = text.replace(/\s+/g, " ").trim();
+  return text;
+}
+
 function extractMarkdownTitle(content: string, topic: string): { title: string; content: string } {
   if (!content) return { title: `${topic}: Insights for 2026`, content: "" };
   const lines = content.split(/\r?\n/);
@@ -248,6 +272,98 @@ function extractMarkdownTitle(content: string, topic: string): { title: string; 
 
   const remaining = lines.filter((_, idx) => idx !== titleLineIndex).join("\n").trim();
   return { title, content: remaining };
+}
+
+function extractTopLines(content: string, count: number = 2): string[] {
+  const cleaned = stripMarkdown(convertHtmlToMarkdown(content || ""));
+  if (!cleaned) return [];
+  const sentenceParts = cleaned.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  if (sentenceParts.length >= count) return sentenceParts.slice(0, count);
+  const lineParts = cleaned.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  return lineParts.slice(0, count);
+}
+
+function makeCatchyLines(lines: string[], topic: string): string[] {
+  if (!lines || lines.length === 0) return [`Fresh insights on ${topic}.`, "Here’s the key takeaway you can act on."]; 
+  if (lines.length === 1) {
+    const base = lines[0].replace(/\s+/g, " ").trim();
+    return [base, "Here’s the key takeaway you can act on."];
+  }
+  const first = lines[0].replace(/\s+/g, " ").trim();
+  const second = lines[1].replace(/\s+/g, " ").trim();
+  return [
+    first.startsWith("Hook:") ? first : `Hook: ${first}`,
+    second.startsWith("Why it matters") ? second : `Why it matters: ${second}`,
+  ];
+}
+
+async function rewriteTopLines(lines: string[], topic: string, ai: AIClients | null): Promise<string[]> {
+  if (!lines || lines.length === 0) return makeCatchyLines([], topic);
+  if (!ai?.groq) return makeCatchyLines(lines, topic);
+  const prompt = `Rewrite the two lines into catchy, professional hooks for a Facebook post.
+Keep them concise and engaging, no hashtags, no emojis.
+Return JSON only: {"lines":["line1","line2"]}.
+Topic: ${topic}
+Lines:
+${lines.join("\n")}`;
+  try {
+    const result = await ai.groq.chat.completions.create({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system" as const, content: "You are a social media editor producing concise, punchy hooks." },
+        { role: "user" as const, content: prompt },
+      ],
+    });
+    const text = result?.choices?.[0]?.message?.content ?? "";
+    const parsed = safeJsonParse(text);
+    const out = Array.isArray(parsed?.lines) ? parsed.lines.map((l: any) => String(l || "").trim()).filter(Boolean) : [];
+    if (out.length >= 2) return out.slice(0, 2);
+    return makeCatchyLines(lines, topic);
+  } catch {
+    return makeCatchyLines(lines, topic);
+  }
+}
+
+function toHashtag(text: string): string | null {
+  const words = String(text || "")
+    .split(/[^a-zA-Z0-9]+/)
+    .map((w) => w.trim())
+    .filter(Boolean);
+  if (words.length === 0) return null;
+  const merged = words
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join("");
+  if (!merged) return null;
+  return `#${merged}`;
+}
+
+function buildHashtags(topic: string, seo: SEOData, limit: number = 10): string[] {
+  const fixed = [toHashtag("blogistan"), toHashtag(topic), toHashtag("viral")].filter(Boolean) as string[];
+  const candidates = [
+    ...(seo?.trendingKeywords || []),
+    ...(seo?.relatedTopics || []),
+  ];
+  const tags: string[] = [];
+  for (const item of candidates) {
+    const tag = toHashtag(item);
+    if (tag && !fixed.includes(tag) && !tags.includes(tag)) {
+      tags.push(tag);
+    }
+  }
+  return [...fixed, ...tags].slice(0, limit);
+}
+
+function buildFacebookFallback(topic: string, content: string, seo: SEOData, link: string, imageUrl?: string): FacebookPost {
+  const topLines = makeCatchyLines(extractTopLines(content, 2), topic);
+  const lineText = topLines.length ? topLines.join("\n") : `Fresh insights on ${topic}.`;
+  const text = `${lineText}\n\nRead the full post: ${link}`;
+  return {
+    text,
+    hashtags: buildHashtags(topic, seo),
+    link,
+    imageUrl,
+    pageName: "Blogistan",
+  };
 }
 
 function parseStructuredTextSections(text: string): { heading?: string; description?: string; sources?: string[] } {
@@ -830,6 +946,64 @@ Topic: ${topic}. Title: ${title}.`;
     console.error(`[Replicate][Image] Image generation failed for topic "${topic}".`, e);
     console.warn(`[Replicate][Image] Moving to image fallback for topic "${topic}".`);
     return generateImageFallback(topic);
+  }
+};
+
+/**
+ * 3b. Generates a Facebook post draft that pairs with the blog.
+ */
+export const generateFacebookPost = async (
+  topic: string,
+  blog: BlogPost,
+  link: string,
+  imageUrl?: string
+): Promise<FacebookPost> => {
+  const ai = getAI();
+  const fallback = buildFacebookFallback(topic, blog.content || "", blog.seo, link, imageUrl || blog.imageUrl);
+
+  if (!ai?.groq) return fallback;
+
+  const rawTopLines = extractTopLines(blog.content || "", 2);
+  const topLines = await rewriteTopLines(rawTopLines, topic, ai);
+  const systemPrompt = `You are a social media strategist writing a concise Facebook post.
+Return ONLY valid JSON (no markdown).
+The post must start with the provided top lines, then a professional CTA line including the link.
+Select 4-6 extra hashtags from the provided candidates, and always include the fixed hashtags.`;
+
+  const userPrompt = `Top lines:\n${topLines.join("\n") || fallback.text.split("\n").slice(0, 2).join("\n")}
+
+Link: ${link}
+
+Fixed hashtags: ${buildHashtags(topic, blog.seo).slice(0, 3).join(", ")}
+Candidate hashtags: ${[...(blog.seo?.trendingKeywords || []), ...(blog.seo?.relatedTopics || [])].join(", ")}
+
+Output JSON:
+{
+  "text": "two lines + CTA line with link",
+  "hashtags": ["#tag1","#tag2"],
+  "link": "${link}"
+}`;
+
+  try {
+    const result = await ai.groq.chat.completions.create({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system" as const, content: systemPrompt },
+        { role: "user" as const, content: userPrompt },
+      ],
+    });
+    const text = result?.choices?.[0]?.message?.content ?? "";
+    const parsed = safeJsonParse(text);
+    const post = {
+      text: String(parsed?.text || fallback.text),
+      hashtags: Array.isArray(parsed?.hashtags) ? parsed.hashtags.map((t: any) => String(t)).filter(Boolean) : fallback.hashtags,
+      link: String(parsed?.link || link || fallback.link),
+      imageUrl: imageUrl || blog.imageUrl,
+      pageName: "Blogistan",
+    } as FacebookPost;
+    return post;
+  } catch {
+    return fallback;
   }
 };
 

@@ -20,7 +20,7 @@ dotenv.config({
 console.log("AI_ADMIN_USER:", process.env.AI_ADMIN_USER);
 console.log("AI_ADMIN_PASS:", process.env.AI_ADMIN_PASS);
 // Import AI service functions (server-side only)
-import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSEOFallback, generateContentFallback, generateImageFallback, generateTrendingTopics, generateTrendingTopicsFallback, type TrendingTopicsResult } from './src/services/Ai';
+import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSEOFallback, generateContentFallback, generateImageFallback, generateTrendingTopics, generateTrendingTopicsFallback, generateFacebookPost, type TrendingTopicsResult, type FacebookPost } from './src/services/Ai';
 
 /**
  * DATABASE SETUP
@@ -75,6 +75,62 @@ function extractBase64Payload(payload: string) {
     return { mime: "image/jpeg", data: payload.trim() };
   }
   return null;
+}
+
+function buildBaseUrl(req: any) {
+  const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = protoHeader || req.protocol || 'http';
+  const host = req.get('host');
+  return `${proto}://${host}`;
+}
+
+function buildBlogLink(req: any, id?: number) {
+  const base = buildBaseUrl(req);
+  return id ? `${base}/blog_website/post/${id}` : `${base}/blog_website`;
+}
+
+function normalizeFacebookPostInput(raw: any, fallback?: FacebookPost | null): FacebookPost | null {
+  if (!raw || typeof raw !== 'object') return fallback ?? null;
+  const text = typeof raw.text === 'string' ? raw.text.trim() : (fallback?.text || '');
+  const hashtags = Array.isArray(raw.hashtags)
+    ? raw.hashtags.map((t: any) => String(t || '').trim()).filter(Boolean)
+    : (fallback?.hashtags || []);
+  const link = typeof raw.link === 'string' && raw.link.trim() ? raw.link.trim() : (fallback?.link || '');
+  const imageUrl = typeof raw.imageUrl === 'string' && raw.imageUrl.trim() ? raw.imageUrl.trim() : fallback?.imageUrl;
+  const pageName = typeof raw.pageName === 'string' && raw.pageName.trim() ? raw.pageName.trim() : fallback?.pageName;
+  const uniqueTags = Array.from(new Set(hashtags));
+  if (!text && !link && uniqueTags.length === 0) return fallback ?? null;
+  return { text, hashtags: uniqueTags, link, imageUrl, pageName };
+}
+
+function applyFacebookLink(post: FacebookPost | null, link: string, imageUrl?: string | null): FacebookPost | null {
+  if (!post) return null;
+  const text = post.text || '';
+  const hasLink = text.includes(link);
+  const updatedText = hasLink ? text : `${text.trim()}\n\nRead the full post: ${link}`.trim();
+  return {
+    ...post,
+    link,
+    text: updatedText,
+    imageUrl: imageUrl || post.imageUrl,
+  };
+}
+
+async function storeFacebookPostImage(
+  post: FacebookPost | null,
+  label: string,
+  kind: "blog" | "schedule"
+): Promise<FacebookPost | null> {
+  if (!post) return null;
+  const image = typeof post.imageUrl === "string" ? post.imageUrl : "";
+  if (!image) return post;
+  try {
+    const stored = await storeImageFromBase64(image, `fb-${label || "post"}`, kind);
+    return { ...post, imageUrl: stored };
+  } catch (err) {
+    console.warn("Facebook image processing failed; keeping original:", err);
+    return post;
+  }
 }
 
 function formatTrendingTopicsNarrative(result: TrendingTopicsResult) {
@@ -422,7 +478,19 @@ app.post('/api/generate', async (req, res) => {
     console.warn("Image processing failed; returning original image data:", err);
   }
 
-  return res.json({ ...content, imageUrl });
+  let facebookPost: FacebookPost | null = null;
+  try {
+    const link = buildBlogLink(req);
+    if (canUseAI) {
+      facebookPost = await generateFacebookPost(topic, content, link, imageUrl);
+    } else {
+      facebookPost = await generateFacebookPost(topic, content, link, imageUrl);
+    }
+  } catch (err) {
+    console.warn("Facebook post generation failed; skipping:", err);
+  }
+
+  return res.json({ ...content, imageUrl, facebookPost });
 });
 
   /**
@@ -590,10 +658,14 @@ app.post('/api/generate', async (req, res) => {
   if (!isAdminAuthed(req)) {
     return res.status(401).json({ error: 'Authentication required' });
   }
-    let { topic, content, seoData, imageUrl, category, sources } = req.body;
+    let { topic, content, seoData, imageUrl, category, sources, facebookPost } = req.body;
     try {
       if (imageUrl) {
         imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`, "blog");
+      }
+      let normalizedFacebookPost = normalizeFacebookPostInput(facebookPost, null);
+      if (normalizedFacebookPost) {
+        normalizedFacebookPost = await storeFacebookPostImage(normalizedFacebookPost, topic || "post", "blog");
       }
       const id = await insertBlog({
         topic,
@@ -602,7 +674,21 @@ app.post('/api/generate', async (req, res) => {
         image_url: imageUrl,
         category: category,
         sources_json: sources ? JSON.stringify(sources) : null,
+        facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : null,
       });
+      if (normalizedFacebookPost) {
+        const link = buildBlogLink(req, id);
+        normalizedFacebookPost = applyFacebookLink(normalizedFacebookPost, link, imageUrl || null);
+        await updateBlogById(id, {
+          topic,
+          content,
+          seo_data: JSON.stringify(seoData),
+          image_url: imageUrl,
+          category: category,
+          sources_json: sources ? JSON.stringify(sources) : null,
+          facebook_post_json: JSON.stringify(normalizedFacebookPost),
+        });
+      }
       res.json({ success: true, id });
     } catch (error) {
       console.error("Upload error:", error);
@@ -615,13 +701,19 @@ app.post('/api/generate', async (req, res) => {
     if (!isAdminAuthed(req)) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    let { topic, content, seoData, imageUrl, category, scheduledFor, sources } = req.body;
+    let { topic, content, seoData, imageUrl, category, scheduledFor, sources, facebookPost } = req.body;
     if (!topic || !content || !seoData || !scheduledFor) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     try {
       if (imageUrl) {
         imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`, "schedule");
+      }
+      const baseLink = buildBlogLink(req);
+      let normalizedFacebookPost = normalizeFacebookPostInput(facebookPost, null);
+      if (normalizedFacebookPost) {
+        normalizedFacebookPost = await storeFacebookPostImage(normalizedFacebookPost, topic || "post", "schedule");
+        normalizedFacebookPost = applyFacebookLink(normalizedFacebookPost, baseLink, imageUrl || null);
       }
       const id = await insertSchedule({
         topic,
@@ -630,6 +722,7 @@ app.post('/api/generate', async (req, res) => {
         image_url: imageUrl,
         category,
         sources_json: sources ? JSON.stringify(sources) : null,
+        facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : null,
         scheduled_for: scheduledFor,
         status: 'scheduled',
       });
@@ -677,10 +770,16 @@ app.post('/api/generate', async (req, res) => {
     }
     const id = Number(req.params.id);
     if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-    let { topic, content, seoData, imageUrl, category, scheduledFor, status, sources } = req.body;
+    let { topic, content, seoData, imageUrl, category, scheduledFor, status, sources, facebookPost } = req.body;
     try {
       if (imageUrl) {
         imageUrl = await storeImageFromBase64(String(imageUrl), `schedule-${topic || "post"}`, "schedule");
+      }
+      const baseLink = buildBlogLink(req);
+      let normalizedFacebookPost = normalizeFacebookPostInput(facebookPost, null);
+      if (normalizedFacebookPost) {
+        normalizedFacebookPost = await storeFacebookPostImage(normalizedFacebookPost, topic || "post", "schedule");
+        normalizedFacebookPost = applyFacebookLink(normalizedFacebookPost, baseLink, imageUrl || null);
       }
       const updated = await updateScheduleById(id, {
         topic,
@@ -689,6 +788,7 @@ app.post('/api/generate', async (req, res) => {
         image_url: imageUrl,
         category,
         sources_json: sources ? JSON.stringify(sources) : undefined,
+        facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : undefined,
         scheduled_for: scheduledFor,
         status,
       });
@@ -918,12 +1018,18 @@ app.post('/api/generate', async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-      let { topic, content, seoData, imageUrl, category, sources } = req.body;
+      let { topic, content, seoData, imageUrl, category, sources, facebookPost } = req.body;
       if (!topic || !content || !seoData) {
         return res.status(400).json({ error: 'Missing required fields' });
       }
       if (imageUrl) {
         imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`, "blog");
+      }
+      const link = buildBlogLink(req, id);
+      let normalizedFacebookPost = normalizeFacebookPostInput(facebookPost, null);
+      if (normalizedFacebookPost) {
+        normalizedFacebookPost = await storeFacebookPostImage(normalizedFacebookPost, topic || "post", "blog");
+        normalizedFacebookPost = applyFacebookLink(normalizedFacebookPost, link, imageUrl || null);
       }
       const updated = await updateBlogById(id, {
         topic,
@@ -932,6 +1038,7 @@ app.post('/api/generate', async (req, res) => {
         image_url: imageUrl,
         category,
         sources_json: sources ? JSON.stringify(sources) : null,
+        facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : null,
       });
       if (!updated) return res.status(404).json({ error: 'Not found' });
       return res.json({ success: true, imageUrl });
