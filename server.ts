@@ -27,7 +27,7 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
  * We use MySQL for the database.
  * This stores our generated blogs so they persist across sessions.
  */
-import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, insertCrawlerSet, getCrawlerSets, deleteCrawlerSet, DB_PATH } from './src/db';
+import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, insertCrawlerSet, getCrawlerSets, deleteCrawlerSet, insertFacebookPost, getFacebookPosts, insertFacebookSchedule, getFacebookSchedules, updateFacebookScheduleById, deleteFacebookScheduleById, publishDueFacebookSchedules, DB_PATH } from './src/db';
 console.log('Using MySQL DB at:', DB_PATH);
 
 process.on('unhandledRejection', (reason) => {
@@ -249,6 +249,10 @@ async function startServer() {
       const published = await publishDueSchedules(mapScheduleEntryImage);
       if (published > 0) {
         console.log(`Published ${published} scheduled blog(s).`);
+      }
+      const fbPublished = await publishDueFacebookSchedules();
+      if (fbPublished > 0) {
+        console.log(`Published ${fbPublished} scheduled Facebook post(s).`);
       }
     } catch (err) {
       console.error('Failed to publish scheduled blogs:', err);
@@ -696,6 +700,35 @@ app.post('/api/generate', async (req, res) => {
     }
   });
 
+  // API: UPLOAD FACEBOOK POST
+  app.post('/api/facebook-posts', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const { title, text, hashtags, link, imageUrl, pageName } = req.body;
+    if (!title || !text || !Array.isArray(hashtags)) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+    try {
+      let storedImage = imageUrl;
+      if (storedImage) {
+        storedImage = await storeImageFromBase64(String(storedImage), `fb-${title || "post"}`, "blog");
+      }
+      const id = await insertFacebookPost({
+        title,
+        text,
+        hashtags_json: JSON.stringify(hashtags),
+        link: link || null,
+        image_url: storedImage || null,
+        page_name: pageName || null,
+      });
+      return res.json({ success: true, id, imageUrl: storedImage || null });
+    } catch (err) {
+      console.error('Facebook post upload failed:', err);
+      return res.status(500).json({ error: 'Failed to upload Facebook post' });
+    }
+  });
+
   // API: CREATE SCHEDULE
   app.post('/api/schedules', async (req, res) => {
     if (!isAdminAuthed(req)) {
@@ -730,6 +763,122 @@ app.post('/api/generate', async (req, res) => {
     } catch (error) {
       console.error('Schedule create error:', error);
       return res.status(500).json({ error: 'Failed to create schedule' });
+    }
+  });
+
+  // API: CREATE FACEBOOK SCHEDULE
+  app.post('/api/facebook-schedules', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const { title, text, hashtags, link, imageUrl, pageName, scheduledFor } = req.body;
+    if (!title || !text || !Array.isArray(hashtags) || !scheduledFor) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+    try {
+      let storedImage = imageUrl;
+      if (storedImage) {
+        storedImage = await storeImageFromBase64(String(storedImage), `fb-${title || "post"}`, "schedule");
+      }
+      const id = await insertFacebookSchedule({
+        title,
+        text,
+        hashtags_json: JSON.stringify(hashtags),
+        link: link || null,
+        image_url: storedImage || null,
+        page_name: pageName || null,
+        scheduled_for: scheduledFor,
+        status: 'scheduled',
+      });
+      return res.json({ success: true, id, imageUrl: storedImage || null });
+    } catch (err) {
+      console.error('Facebook schedule create failed:', err);
+      return res.status(500).json({ error: 'Failed to create Facebook schedule' });
+    }
+  });
+
+  // API: LIST FACEBOOK POSTS
+  app.get('/api/facebook-posts', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
+      const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
+      const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset as number) : 0;
+      const rows = await getFacebookPosts(limit, offset);
+      return res.json(rows);
+    } catch (err) {
+      console.error('Facebook posts list failed:', err);
+      return res.status(500).json({ error: 'Failed to fetch Facebook posts' });
+    }
+  });
+
+  // API: LIST FACEBOOK SCHEDULES
+  app.get('/api/facebook-schedules', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    try {
+      await publishDueFacebookSchedules();
+      const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
+      const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
+      const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset as number) : 0;
+      const rows = await getFacebookSchedules(limit, offset);
+      return res.json(rows);
+    } catch (err) {
+      console.error('Facebook schedule list failed:', err);
+      return res.status(500).json({ error: 'Failed to fetch Facebook schedules' });
+    }
+  });
+
+  // API: UPDATE FACEBOOK SCHEDULE
+  app.put('/api/facebook-schedules/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const id = Number(req.params.id);
+    if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+    const { title, text, hashtags, link, imageUrl, pageName, scheduledFor, status } = req.body;
+    try {
+      let storedImage = imageUrl;
+      if (storedImage) {
+        storedImage = await storeImageFromBase64(String(storedImage), `fb-${title || "post"}`, "schedule");
+      }
+      const updated = await updateFacebookScheduleById(id, {
+        title,
+        text,
+        hashtags_json: Array.isArray(hashtags) ? JSON.stringify(hashtags) : undefined,
+        link,
+        image_url: storedImage,
+        page_name: pageName,
+        scheduled_for: scheduledFor,
+        status,
+      });
+      if (!updated) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true, imageUrl: storedImage || null });
+    } catch (err) {
+      console.error('Facebook schedule update failed:', err);
+      return res.status(500).json({ error: 'Failed to update Facebook schedule' });
+    }
+  });
+
+  // API: DELETE FACEBOOK SCHEDULE
+  app.delete('/api/facebook-schedules/:id', async (req, res) => {
+    if (!isAdminAuthed(req)) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const id = Number(req.params.id);
+    if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+    try {
+      const deleted = await deleteFacebookScheduleById(id);
+      if (!deleted) return res.status(404).json({ error: 'Not found' });
+      return res.json({ success: true });
+    } catch (err) {
+      console.error('Facebook schedule delete failed:', err);
+      return res.status(500).json({ error: 'Failed to delete Facebook schedule' });
     }
   });
 

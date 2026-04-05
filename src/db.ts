@@ -62,6 +62,28 @@ type CrawlerTopicRow = {
   source?: string | null;
   created_at?: string;
 };
+type FacebookPostRow = {
+  id?: number;
+  title: string;
+  text: string;
+  hashtags_json: string;
+  link?: string | null;
+  image_url?: string | null;
+  page_name?: string | null;
+  created_at?: string;
+};
+type FacebookScheduleRow = {
+  id?: number;
+  title: string;
+  text: string;
+  hashtags_json: string;
+  link?: string | null;
+  image_url?: string | null;
+  page_name?: string | null;
+  scheduled_for: string;
+  status?: 'scheduled' | 'published' | 'canceled';
+  created_at?: string;
+};
 
 // Pool for MySQL connections
 let pool: mysql.Pool | null = null;
@@ -146,6 +168,34 @@ async function initDatabase() {
       CONSTRAINT fk_crawler_set FOREIGN KEY (set_id)
         REFERENCES crawler_topic_sets(id)
         ON DELETE CASCADE
+    )
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS facebook_posts (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      title TEXT NOT NULL,
+      text LONGTEXT NOT NULL,
+      hashtags_json LONGTEXT NOT NULL,
+      link TEXT,
+      image_url LONGTEXT,
+      page_name TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS facebook_post_schedules (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      title TEXT NOT NULL,
+      text LONGTEXT NOT NULL,
+      hashtags_json LONGTEXT NOT NULL,
+      link TEXT,
+      image_url LONGTEXT,
+      page_name TEXT,
+      scheduled_for DATETIME NOT NULL,
+      status ENUM('scheduled','published','canceled') NOT NULL DEFAULT 'scheduled',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
   
@@ -431,6 +481,114 @@ export async function deleteCrawlerSet(id: number) {
     [id]
   );
   return result.affectedRows > 0;
+}
+
+export async function insertFacebookPost(row: FacebookPostRow) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    'INSERT INTO facebook_posts (title, text, hashtags_json, link, image_url, page_name) VALUES (?, ?, ?, ?, ?, ?)',
+    [row.title, row.text, row.hashtags_json, row.link || null, row.image_url || null, row.page_name || null]
+  );
+  return Number(result.insertId);
+}
+
+export async function getFacebookPosts(limit?: number, offset: number = 0) {
+  const pool = getPool();
+  const safeOffset = Math.max(0, Math.trunc(offset));
+  if (typeof limit === 'number') {
+    const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 200));
+    const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+      `SELECT * FROM facebook_posts ORDER BY created_at DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`
+    );
+    return rows as FacebookPostRow[];
+  }
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    'SELECT * FROM facebook_posts ORDER BY created_at DESC'
+  );
+  return rows as FacebookPostRow[];
+}
+
+export async function getFacebookSchedules(limit?: number, offset: number = 0) {
+  const pool = getPool();
+  const safeOffset = Math.max(0, Math.trunc(offset));
+  if (typeof limit === 'number') {
+    const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 200));
+    const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+      `SELECT * FROM facebook_post_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`
+    );
+    return rows as FacebookScheduleRow[];
+  }
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    "SELECT * FROM facebook_post_schedules WHERE status IN ('scheduled','published') ORDER BY scheduled_for DESC"
+  );
+  return rows as FacebookScheduleRow[];
+}
+
+export async function insertFacebookSchedule(row: FacebookScheduleRow) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    'INSERT INTO facebook_post_schedules (title, text, hashtags_json, link, image_url, page_name, scheduled_for, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.title, row.text, row.hashtags_json, row.link || null, row.image_url || null, row.page_name || null, row.scheduled_for, row.status || 'scheduled']
+  );
+  return Number(result.insertId);
+}
+
+export async function updateFacebookScheduleById(id: number, row: Partial<FacebookScheduleRow>) {
+  const pool = getPool();
+  const fields: string[] = [];
+  const values: any[] = [];
+  const add = (key: keyof FacebookScheduleRow, value: any) => {
+    if (value === undefined) return;
+    fields.push(`${key} = ?`);
+    values.push(value);
+  };
+  add('title', row.title);
+  add('text', row.text);
+  add('hashtags_json', row.hashtags_json);
+  add('link', row.link);
+  add('image_url', row.image_url);
+  add('page_name', row.page_name);
+  add('scheduled_for', row.scheduled_for);
+  add('status', row.status);
+  if (fields.length === 0) return false;
+  values.push(id);
+  const [result] = await pool.execute<mysql.ResultSetHeader>(
+    `UPDATE facebook_post_schedules SET ${fields.join(', ')} WHERE id = ?`,
+    values
+  );
+  return result.affectedRows > 0;
+}
+
+export async function deleteFacebookScheduleById(id: number) {
+  const pool = getPool();
+  const [result] = await pool.execute<mysql.ResultSetHeader>('DELETE FROM facebook_post_schedules WHERE id = ?', [id]);
+  return result.affectedRows > 0;
+}
+
+export async function publishDueFacebookSchedules() {
+  const pool = getPool();
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.execute<mysql.RowDataPacket[]>(
+      "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND scheduled_for <= CONVERT_TZ(NOW(), @@session.time_zone, '+05:00') ORDER BY scheduled_for ASC FOR UPDATE"
+    );
+    const due = rows as FacebookScheduleRow[];
+    for (const entry of due) {
+      await conn.execute(
+        'INSERT INTO facebook_posts (title, text, hashtags_json, link, image_url, page_name) VALUES (?, ?, ?, ?, ?, ?)',
+        [entry.title, entry.text, entry.hashtags_json, entry.link || null, entry.image_url || null, entry.page_name || null]
+      );
+      await conn.execute("UPDATE facebook_post_schedules SET status = 'published' WHERE id = ?", [entry.id]);
+    }
+    await conn.commit();
+    return due.length;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 }
 
 export async function getAllSchedules() {
