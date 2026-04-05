@@ -27,7 +27,7 @@ import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSE
  * We use MySQL for the database.
  * This stores our generated blogs so they persist across sessions.
  */
-import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, insertCrawlerSet, getCrawlerSets, deleteCrawlerSet, insertFacebookPost, getFacebookPosts, insertFacebookSchedule, getFacebookSchedules, updateFacebookScheduleById, deleteFacebookScheduleById, publishDueFacebookSchedules, DB_PATH } from './src/db';
+import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, insertCrawlerSet, getCrawlerSets, deleteCrawlerSet, insertFacebookPost, getFacebookPosts, insertFacebookSchedule, getFacebookSchedules, updateFacebookScheduleById, deleteFacebookScheduleById, publishDueFacebookSchedules, purgePublishedSchedules, purgePublishedFacebookSchedules, DB_PATH } from './src/db';
 console.log('Using MySQL DB at:', DB_PATH);
 
 process.on('unhandledRejection', (reason) => {
@@ -116,6 +116,72 @@ function applyFacebookLink(post: FacebookPost | null, link: string, imageUrl?: s
   };
 }
 
+function getAppBaseUrlFromEnv() {
+  const envUrl = String(process.env.APP_URL || '').trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  const port = process.env.PORT || '3000';
+  return `http://localhost:${port}`;
+}
+
+function resolveFacebookImageUrl(imageUrl: string | null | undefined, baseUrl: string) {
+  if (!imageUrl) return null;
+  if (imageUrl.startsWith('data:image/')) return null;
+  if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
+  const prefix = imageUrl.startsWith('/') ? '' : '/';
+  return `${baseUrl}${prefix}${imageUrl}`;
+}
+
+function buildFacebookMessage(text: string, hashtags?: string[]) {
+  const tagLine = Array.isArray(hashtags) && hashtags.length > 0 ? `\n\n${hashtags.join(' ')}` : '';
+  return `${text || ''}${tagLine}`.trim();
+}
+
+async function postFacebookPage(
+  post: FacebookPost,
+  baseUrl: string
+): Promise<void> {
+  const pageId = process.env.FB_PAGE_ID;
+  const accessToken = process.env.FB_PAGE_ACCESS_TOKEN;
+  if (!pageId || !accessToken) {
+    throw new Error('Facebook page credentials not configured');
+  }
+
+  const message = buildFacebookMessage(post.text || '', post.hashtags || []);
+  const link = post.link || '';
+  const imageUrl = resolveFacebookImageUrl(post.imageUrl || null, baseUrl);
+
+  if (imageUrl) {
+    const params = new URLSearchParams({
+      access_token: accessToken,
+      url: imageUrl,
+      caption: link && !message.includes(link) ? `${message}\n\n${link}` : message,
+    });
+    const res = await fetch(`https://graph.facebook.com/v19.0/${pageId}/photos`, {
+      method: 'POST',
+      body: params,
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(errText || 'Facebook photo post failed');
+    }
+    return;
+  }
+
+  const params = new URLSearchParams({
+    access_token: accessToken,
+    message,
+    ...(link ? { link } : {}),
+  });
+  const res = await fetch(`https://graph.facebook.com/v19.0/${pageId}/feed`, {
+    method: 'POST',
+    body: params,
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(errText || 'Facebook feed post failed');
+  }
+}
+
 async function storeFacebookPostImage(
   post: FacebookPost | null,
   label: string,
@@ -129,8 +195,8 @@ async function storeFacebookPostImage(
     return { ...post, imageUrl: stored };
   } catch (err) {
     console.warn("Facebook image processing failed; keeping original:", err);
-    return post;
-  }
+  return post;
+}
 }
 
 function formatTrendingTopicsNarrative(result: TrendingTopicsResult) {
@@ -244,16 +310,36 @@ async function startServer() {
   const app = express();
   const PORT = parseInt(process.env.PORT || '3000', 10);
   await warmBlogCache();
+  try {
+    await purgePublishedSchedules();
+    await purgePublishedFacebookSchedules();
+  } catch (err) {
+    console.warn('Failed to purge published schedules:', err);
+  }
   setInterval(async () => {
     try {
       const published = await publishDueSchedules(mapScheduleEntryImage);
       if (published > 0) {
         console.log(`Published ${published} scheduled blog(s).`);
       }
-      const fbPublished = await publishDueFacebookSchedules();
+      const fbPublished = await publishDueFacebookSchedules(async (entry) => {
+        const baseUrl = getAppBaseUrlFromEnv();
+        await postFacebookPage(
+          {
+            text: entry.text,
+            hashtags: JSON.parse(entry.hashtags_json || '[]'),
+            link: entry.link || '',
+            imageUrl: entry.image_url || undefined,
+            pageName: entry.page_name || 'Blogistan',
+          },
+          baseUrl
+        );
+      });
       if (fbPublished > 0) {
         console.log(`Published ${fbPublished} scheduled Facebook post(s).`);
       }
+      await purgePublishedSchedules();
+      await purgePublishedFacebookSchedules();
     } catch (err) {
       console.error('Failed to publish scheduled blogs:', err);
     }
@@ -714,6 +800,17 @@ app.post('/api/generate', async (req, res) => {
       if (storedImage) {
         storedImage = await storeImageFromBase64(String(storedImage), `fb-${title || "post"}`, "blog");
       }
+      const baseUrl = buildBaseUrl(req);
+      await postFacebookPage(
+        {
+          text,
+          hashtags,
+          link: link || '',
+          imageUrl: storedImage || undefined,
+          pageName: pageName || 'Blogistan',
+        },
+        baseUrl
+      );
       const id = await insertFacebookPost({
         title,
         text,
@@ -821,7 +918,19 @@ app.post('/api/generate', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required' });
     }
     try {
-      await publishDueFacebookSchedules();
+      await publishDueFacebookSchedules(async (entry) => {
+        const baseUrl = getAppBaseUrlFromEnv();
+        await postFacebookPage(
+          {
+            text: entry.text,
+            hashtags: JSON.parse(entry.hashtags_json || '[]'),
+            link: entry.link || '',
+            imageUrl: entry.image_url || undefined,
+            pageName: entry.page_name || 'Blogistan',
+          },
+          baseUrl
+        );
+      });
       const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
       const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
       const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;

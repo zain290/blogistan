@@ -565,7 +565,9 @@ export async function deleteFacebookScheduleById(id: number) {
   return result.affectedRows > 0;
 }
 
-export async function publishDueFacebookSchedules() {
+export async function publishDueFacebookSchedules(
+  onPublish?: (entry: FacebookScheduleRow) => Promise<void>
+) {
   const pool = getPool();
   const conn = await pool.getConnection();
   try {
@@ -575,11 +577,19 @@ export async function publishDueFacebookSchedules() {
     );
     const due = rows as FacebookScheduleRow[];
     for (const entry of due) {
+      if (onPublish) {
+        try {
+          await onPublish(entry);
+        } catch (err) {
+          console.warn('Facebook schedule publish failed, leaving scheduled row:', err);
+          continue;
+        }
+      }
       await conn.execute(
         'INSERT INTO facebook_posts (title, text, hashtags_json, link, image_url, page_name) VALUES (?, ?, ?, ?, ?, ?)',
         [entry.title, entry.text, entry.hashtags_json, entry.link || null, entry.image_url || null, entry.page_name || null]
       );
-      await conn.execute("UPDATE facebook_post_schedules SET status = 'published' WHERE id = ?", [entry.id!]);
+      await conn.execute("DELETE FROM facebook_post_schedules WHERE id = ?", [entry.id!]);
     }
     await conn.commit();
     return due.length;
@@ -589,6 +599,11 @@ export async function publishDueFacebookSchedules() {
   } finally {
     conn.release();
   }
+}
+
+export async function purgePublishedFacebookSchedules() {
+  const pool = getPool();
+  await pool.execute("DELETE FROM facebook_post_schedules WHERE status = 'published'");
 }
 
 export async function getAllSchedules() {
@@ -707,7 +722,7 @@ export async function publishDueSchedules(
       if (scheduleId === undefined) {
         throw new Error('Scheduled entry missing id');
       }
-      await conn.execute("UPDATE blog_schedules SET status = 'published' WHERE id = ?", [scheduleId]);
+      await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [scheduleId]);
     }
     await conn.commit();
     return due.length;
@@ -717,6 +732,11 @@ export async function publishDueSchedules(
   } finally {
     conn.release();
   }
+}
+
+export async function purgePublishedSchedules() {
+  const pool = getPool();
+  await pool.execute("DELETE FROM blog_schedules WHERE status = 'published'");
 }
 
 export async function close() {
