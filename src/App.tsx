@@ -193,6 +193,9 @@ export default function App() {
   const [facebookPostsLoading, setFacebookPostsLoading] = useState(false);
   const [facebookSchedules, setFacebookSchedules] = useState<any[]>([]);
   const [facebookSchedulesLoading, setFacebookSchedulesLoading] = useState(false);
+  const [facebookUploadLoading, setFacebookUploadLoading] = useState(false);
+  const [facebookUploadSuccess, setFacebookUploadSuccess] = useState(false);
+  const [facebookUploadError, setFacebookUploadError] = useState('');
   const [showFacebookScheduleModal, setShowFacebookScheduleModal] = useState(false);
   const [facebookScheduleTime, setFacebookScheduleTime] = useState('');
   const [facebookScheduleError, setFacebookScheduleError] = useState('');
@@ -623,12 +626,39 @@ export default function App() {
         dynamic.push(tag);
       }
     }
-    return [...fixed, ...dynamic].slice(0, limit);
+    const combined = [...fixed, ...dynamic];
+    return combined.slice(0, limit);
   };
 
   const buildDefaultFacebookLink = () => {
-    if (typeof window === 'undefined') return '/blog_website';
-    return `${window.location.origin}/blog_website`;
+    const base = 'http://119.156.31.11:3000';
+    return `${base}/blog_website`;
+  };
+
+  const normalizeHashtags = (tags: string[], topicValue?: string, seoValue?: SEOData) => {
+    const MAX_TAGS = 7;
+    const MIN_TAGS = 5;
+    const defaults = [
+      toHashtag('blogistan'),
+      toHashtag(topicValue || ''),
+      toHashtag('viral'),
+      toHashtag('digital'),
+      toHashtag('insights'),
+    ].filter(Boolean);
+
+    const cleaned = tags
+      .map((t) => String(t || '').trim())
+      .filter(Boolean)
+      .map((t) => (t.startsWith('#') ? t : `#${t}`));
+    const unique = Array.from(new Set([...cleaned, ...defaults]));
+    if (unique.length < MIN_TAGS && seoValue) {
+      const generated = buildHashtags(topicValue || '', seoValue, MAX_TAGS);
+      for (const tag of generated) {
+        if (!unique.includes(tag)) unique.push(tag);
+        if (unique.length >= MIN_TAGS) break;
+      }
+    }
+    return unique.slice(0, MAX_TAGS);
   };
 
   const normalizeFacebookPostInput = (raw: any, fallback?: FacebookPost | null): FacebookPost | null => {
@@ -640,7 +670,7 @@ export default function App() {
     const link = typeof raw.link === 'string' && raw.link.trim() ? raw.link.trim() : (fallback?.link || '');
     const imageUrl = typeof raw.imageUrl === 'string' && raw.imageUrl.trim() ? raw.imageUrl.trim() : fallback?.imageUrl;
     const pageName = typeof raw.pageName === 'string' && raw.pageName.trim() ? raw.pageName.trim() : fallback?.pageName;
-    const uniqueTags = Array.from(new Set(hashtags));
+    const uniqueTags = normalizeHashtags(hashtags, fallback?.text || '', undefined);
     if (!text && !link && uniqueTags.length === 0) return fallback ?? null;
     return { text, hashtags: uniqueTags, link, imageUrl, pageName };
   };
@@ -651,7 +681,7 @@ export default function App() {
     const body = `${lines.length ? lines.join('\n') : `Fresh insights on ${opts.topic}.`}\n\nRead the full post: ${link}`;
     return {
       text: body,
-      hashtags: buildHashtags(opts.topic, opts.seo),
+      hashtags: normalizeHashtags(buildHashtags(opts.topic, opts.seo, 7), opts.topic, opts.seo),
       link,
       imageUrl: opts.imageUrl,
       pageName: 'Blogistan',
@@ -678,7 +708,7 @@ export default function App() {
       ...base,
       text,
       link,
-      hashtags: tags.length ? Array.from(new Set(tags)) : base.hashtags,
+      hashtags: normalizeHashtags(tags.length ? Array.from(new Set(tags)) : base.hashtags, manualTopic.trim(), seo),
     };
   };
 
@@ -1091,32 +1121,56 @@ export default function App() {
   };
 
   const uploadFacebookPost = async (post: FacebookPost) => {
+    if (facebookUploadLoading) return;
+    setFacebookUploadLoading(true);
+    setFacebookUploadSuccess(false);
+    setFacebookUploadError('');
+    const resolvedHashtags = normalizeHashtags(
+      post.hashtags || [],
+      blog?.title || manualTopic || 'Untitled post',
+      blog?.seo || buildManualSeoData()
+    );
     const payload = {
       title: blog?.title || manualTopic || 'Untitled post',
       text: post.text,
-      hashtags: post.hashtags || [],
+      hashtags: resolvedHashtags,
       link: post.link,
       imageUrl: post.imageUrl,
       pageName: post.pageName || 'Blogistan',
     };
-    const res = await fetch('/api/facebook-posts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(errText || 'Failed to upload Facebook post');
+    try {
+      const res = await fetch('/api/facebook-posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Failed to upload Facebook post');
+      }
+      await fetchFacebookPosts();
+      setFacebookUploadSuccess(true);
+      window.setTimeout(() => setFacebookUploadSuccess(false), 3200);
+    } catch (err: any) {
+      setFacebookUploadError(err?.message || 'Failed to upload Facebook post');
+      window.setTimeout(() => setFacebookUploadError(''), 4000);
+      throw err;
+    } finally {
+      setFacebookUploadLoading(false);
     }
-    await fetchFacebookPosts();
   };
 
   const scheduleFacebookPost = async (post: FacebookPost, scheduledFor: string) => {
+    const resolvedHashtags = normalizeHashtags(
+      post.hashtags || [],
+      blog?.title || manualTopic || 'Untitled post',
+      blog?.seo || buildManualSeoData()
+    );
     const payload = {
       title: blog?.title || manualTopic || 'Untitled post',
       text: post.text,
-      hashtags: post.hashtags || [],
+      hashtags: resolvedHashtags,
       link: post.link,
       imageUrl: post.imageUrl,
       pageName: post.pageName || 'Blogistan',
@@ -1935,6 +1989,28 @@ const handleUpload = async () => {
       style={{ fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}
     >
       <LottieOverlay show={showLottieOverlay} label={lottieLabel} />
+      <AnimatePresence>
+        {facebookUploadSuccess && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-6 right-6 z-[130] bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold"
+          >
+            Facebook post uploaded successfully.
+          </motion.div>
+        )}
+        {facebookUploadError && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-6 right-6 z-[130] bg-red-600 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold"
+          >
+            {facebookUploadError}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <header className="border-b border-black/5 bg-white/80 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-8">
@@ -3345,7 +3421,7 @@ const handleUpload = async () => {
                           .map((tag) => tag.trim())
                           .filter(Boolean)
                           .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`));
-                        updateFacebookPost({ hashtags: Array.from(new Set(tags)) });
+                        updateFacebookPost({ hashtags: normalizeHashtags(Array.from(new Set(tags)), blog?.title || topic || '', blog?.seo || emptySeo) });
                       }}
                       className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
                     />
@@ -3361,9 +3437,22 @@ const handleUpload = async () => {
                           console.error(err);
                         }
                       }}
-                      className="flex-1 py-3 rounded-xl text-sm font-bold bg-[#1877F2] text-white hover:brightness-95 transition-all"
+                      disabled={facebookUploadLoading}
+                      className={cn(
+                        "flex-1 py-3 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2",
+                        facebookUploadLoading
+                          ? "bg-blue-300 text-white cursor-not-allowed"
+                          : "bg-[#1877F2] text-white hover:brightness-95"
+                      )}
                     >
-                      Upload Facebook Post
+                      {facebookUploadLoading ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          Uploading...
+                        </>
+                      ) : (
+                        "Upload Facebook Post"
+                      )}
                     </button>
                     <button
                       onClick={() => {
