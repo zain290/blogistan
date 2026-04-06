@@ -1,6 +1,6 @@
 import React, { useState, useEffect, createContext, useContext } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaLinkedinIn, FaMapMarkerAlt, FaEnvelope, FaPhoneAlt } from 'react-icons/fa';
+import { FaLinkedinIn, FaFacebookF, FaMapMarkerAlt, FaEnvelope, FaPhoneAlt } from 'react-icons/fa';
 
 
 export type Route =
@@ -515,12 +515,22 @@ useEffect(() => {
 {/* Animated Social Icon */}
 <div style={{ display: 'flex', marginTop: '15px' }}>
   <motion.a 
-    href="https://linkedin.com/in/your-profile" // Zain, add your link here!
+    href="https://www.linkedin.com/in/zain-mustafa-zahid-440198251"
     target="_blank"
+    rel="noreferrer"
     whileHover={{ y: -3, color: theme.primary }}
     style={{ color: theme.text, fontSize: '20px', cursor: 'pointer', transition: 'color 0.2s' }}
   >
     <FaLinkedinIn />
+  </motion.a>
+  <motion.a 
+    href="https://www.facebook.com/profile.php?id=61575472993394"
+    target="_blank"
+    rel="noreferrer"
+    whileHover={{ y: -3, color: theme.primary }}
+    style={{ color: theme.text, fontSize: '20px', cursor: 'pointer', transition: 'color 0.2s', marginLeft: 12 }}
+  >
+    <FaFacebookF />
   </motion.a>
 </div>
       </div>

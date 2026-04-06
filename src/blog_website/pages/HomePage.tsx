@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { FileText, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useContext } from 'react';
-import { FaLinkedinIn } from 'react-icons/fa';
+import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { IoHeart } from 'react-icons/io5';
 import { ThemeContext } from '../App';
 import AdPlaceholder from '../components/AdPlaceholder';
@@ -455,8 +455,23 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
             <p style={{ fontSize: isMobile ? 14 : 15, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 16 : 24 }}>
               I'm an  blogger exploring the intersection of Technology, creativity, and culture.
             </p>
-            <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text }}>
-              <FaLinkedinIn style={{ fontSize: '18px', cursor: 'pointer' }} />
+            <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text, gap: 12 }}>
+              <a
+                href="https://www.linkedin.com/in/zain-mustafa-zahid-440198251"
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}
+              >
+                <FaLinkedinIn />
+              </a>
+              <a
+                href="https://www.facebook.com/profile.php?id=61575472993394"
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}
+              >
+                <FaFacebookF />
+              </a>
             </div>
           </div>
 

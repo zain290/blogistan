@@ -1,6 +1,6 @@
 import React, { useState, useContext, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaLinkedinIn } from 'react-icons/fa';
+import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { ThemeContext } from '../App';
 import AdPlaceholder from '../components/AdPlaceholder';
 import LottieLoader from '../components/LottieLoader';
@@ -168,13 +168,28 @@ export default function ContactPage() {
 
             <div>
               <h5 style={labelHeaderStyle}>HOW TO FIND US</h5>
-              <p style={{ ...infoTextStyle, lineHeight: 1.6 }}>6th road Mariyam business Ceneter<br />46000, Pakistan</p>
+              <p style={{ ...infoTextStyle, lineHeight: 1.6 }}>6th road Mariyam business Center<br />46000, Pakistan</p>
             </div>
 
             <div>
               <h5 style={labelHeaderStyle}>SOCIAL</h5>
-              <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text }}>
-                <FaLinkedinIn style={{ fontSize: '18px', cursor: 'pointer' }} />
+              <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text, gap: 12 }}>
+                <a
+                  href="https://www.linkedin.com/in/zain-mustafa-zahid-440198251"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}
+                >
+                  <FaLinkedinIn />
+                </a>
+                <a
+                  href="https://www.facebook.com/profile.php?id=61575472993394"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}
+                >
+                  <FaFacebookF />
+                </a>
               </div>
             </div>
 
