@@ -163,7 +163,7 @@ export default function ContactPage() {
 
             <div>
               <h5 style={labelHeaderStyle}>PHONE NUMBER</h5>
-              <p style={infoTextStyle}>8 800 2345 234</p>
+              <p style={infoTextStyle}>+92 331 9937348</p>
             </div>
 
             <div>

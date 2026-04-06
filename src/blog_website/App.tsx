@@ -599,9 +599,9 @@ useEffect(() => {
             <FaEnvelope style={{ color: theme.primary }} />
             i_blogistanpak.com
           </a>
-          <a href="tel:88002345234" style={{ color: theme.text, textDecoration: 'none', fontSize: 15, fontWeight: 500, fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif", display: 'flex', alignItems: 'center', gap: 10 }}>
+          <a href="tel:+923319937348" style={{ color: theme.text, textDecoration: 'none', fontSize: 15, fontWeight: 500, fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif", display: 'flex', alignItems: 'center', gap: 10 }}>
             <FaPhoneAlt style={{ color: theme.primary }} />
-            8 800 2345 234
+            +92 331 9937348
           </a>
         </div>
       </div>
