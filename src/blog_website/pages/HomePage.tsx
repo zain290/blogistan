@@ -66,18 +66,20 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     if (token === 'AI') return 'HISTORY';
     if (token === 'STARTUPS' || token === 'STARTUP') return 'EDUCATION';
     if (token === 'CRYPTO') return 'SPORTS';
+    if (token === 'FAVOURATE' || token === 'FAVORITE') return 'FAV';
     return token;
   };
 
     const categories = [
     { label: 'TRENDS', icon: '\uD83D\uDD25', bg: theme.orangePill, border: theme.orangeBorder, color: theme.orange },
-    { label: 'FAVOURATE', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
+    { label: 'FAV', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
     { label: 'HISTORY', icon: '\uD83C\uDFDB', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
     { label: 'BUSINESS', icon: '\uD83D\uDCBC', bg: theme.blueBg, border: theme.blueBorderAlt, color: '#64748B' },
     { label: 'SPORTS', icon: '\uD83C\uDFC6', bg: theme.greenPill, border: theme.greenBorder, color: theme.green },
     { label: 'NEWS', icon: '\uD83D\uDCE2', bg: theme.bluePill, border: theme.blueBorder, color: theme.blue },
     { label: 'EDUCATION', icon: '\uD83C\uDF93', bg: theme.pinkPill, border: theme.pinkBorder, color: theme.pink },
     { label: 'Tech', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
+    { label: 'NORMS', icon: '\uD83E\uDDED', bg: theme.indigoPill, border: theme.indigoBorder, color: theme.indigo },
   ];
 
   useEffect(() => {
@@ -154,7 +156,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
 
   // Filter blogs based on selectedCategory and always show only latest 10
   const filteredBlogs = useMemo(() => {
-    if (selectedCategory?.toUpperCase() === 'FAVOURATE') {
+    if (selectedCategory?.toUpperCase() === 'FAV') {
       return [...sortedBlogs]
         .sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0) || b.createdAtMs - a.createdAtMs)
         .slice(0, 8);
@@ -546,7 +548,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               </span>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0, padding: isMobile ? 20 : 30, background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, overflow: 'hidden' }}>
-                {['Favourate', 'History', 'Business', 'Sports', 'News', 'Education', 'Tech', 'Trends'].map((cat) => (
+                {['Fav', 'History', 'Business', 'Sports', 'News', 'Education', 'Tech', 'Trends', 'Norms'].map((cat) => (
                   <motion.div
                     key={cat}
                     whileHover={{ x: 5 }}

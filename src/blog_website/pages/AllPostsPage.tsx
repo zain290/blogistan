@@ -36,6 +36,7 @@ export default function AllPostsPage({ initialCategory, onPostClick }: AllPostsP
     if (token === 'AI') return 'HISTORY';
     if (token === 'STARTUPS' || token === 'STARTUP') return 'EDUCATION';
     if (token === 'CRYPTO') return 'SPORTS';
+    if (token === 'FAVOURATE' || token === 'FAVORITE') return 'FAV';
     return token;
   };
 
@@ -66,13 +67,14 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
 
    const categories = [
     { label: 'TRENDS', icon: '\uD83D\uDD25', bg: theme.orangePill, border: theme.orangeBorder, color: theme.orange },
-    { label: 'FAVOURATE', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
+    { label: 'FAV', icon: '\u2764', bg: theme.yellowPill, border: theme.yellowBorder, color: theme.yellow },
     { label: 'HISTORY', icon: '\uD83C\uDFDB', bg: theme.purplePill, border: theme.purpleBorder, color: theme.purple },
     { label: 'BUSINESS', icon: '\uD83D\uDCBC', bg: theme.blueBg, border: theme.blueBorderAlt, color: '#64748B' },
     { label: 'SPORTS', icon: '\uD83C\uDFC6', bg: theme.greenPill, border: theme.greenBorder, color: theme.green },
     { label: 'NEWS', icon: '\uD83D\uDCE2', bg: theme.bluePill, border: theme.blueBorder, color: theme.blue },
     { label: 'EDUCATION', icon: '\uD83C\uDF93', bg: theme.pinkPill, border: theme.pinkBorder, color: theme.pink },
     { label: 'TECH', icon: '\uD83D\uDCBB', bg: theme.cyanPill, border: theme.cyanBorder, color: theme.cyan },
+    { label: 'NORMS', icon: '\uD83E\uDDED', bg: theme.indigoPill, border: theme.indigoBorder, color: theme.indigo },
   ];
 
   useEffect(() => {
@@ -161,7 +163,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
   }, [blogs]);
 
   const filteredBlogs = useMemo(() => {
-    const categoryFiltered = selectedCategory?.toUpperCase() === 'FAVOURATE'
+    const categoryFiltered = selectedCategory?.toUpperCase() === 'FAV'
       ? [...preparedBlogs].sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0) || b.createdAtMs - a.createdAtMs)
       : selectedCategory
         ? preparedBlogs.filter((b) => b.categoryTokens.includes(normalizeCategory(selectedCategory)))

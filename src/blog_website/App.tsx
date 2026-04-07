@@ -60,6 +60,9 @@ export const lightTheme = {
   cyan: '#0EA5E9',
   cyanPill: '#F0FBFF',
   cyanBorder: '#E0F5FF',
+  indigo: '#6366F1',
+  indigoPill: '#EEF2FF',
+  indigoBorder: '#E0E7FF',
   yellow: '#FFD700',
   yellowPill: '#FFFBEA',
   yellowBorder: '#FFEFD5',
@@ -135,6 +138,9 @@ export const darkTheme = {
   cyan: '#0EA5E9',
   cyanPill: '#383838',
   cyanBorder: '#383838',
+  indigo: '#A5B4FC',
+  indigoPill: '#383838',
+  indigoBorder: '#383838',
   yellow: '#FFD700',
   yellowPill: '#383838',
   yellowBorder: '#383838',
@@ -163,7 +169,7 @@ const navLinks: { label: string; route: Route }[] = [
   { label: 'About', route: { name: 'about' } },
 ];
 
-const footerCategories = ['Trends', 'Favourate', 'History', 'Business', 'Sports', 'News', 'Education', 'Tech'];
+const footerCategories = ['Trends', 'Fav', 'History', 'Business', 'Sports', 'News', 'Education', 'Tech', 'Norms'];
 const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Privacy Policy', route: { name: 'privacy' } },
   { label: 'Feedback', route: { name: 'feedback' } },
