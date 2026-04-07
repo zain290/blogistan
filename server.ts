@@ -136,6 +136,29 @@ function buildFacebookMessage(text: string, hashtags?: string[]) {
   return `${text || ''}${tagLine}`.trim();
 }
 
+function parseFacebookError(input: string) {
+  try {
+    return JSON.parse(input);
+  } catch {
+    return null;
+  }
+}
+
+function isFacebookImageError(errText: string) {
+  if (!errText) return false;
+  const parsed = parseFacebookError(errText);
+  const error = parsed?.error;
+  const message = String(error?.message || errText || '').toLowerCase();
+  const code = Number(error?.code);
+  const subcode = Number(error?.error_subcode);
+  return (
+    message.includes('missing or invalid image') ||
+    message.includes('image required') ||
+    code === 324 ||
+    subcode === 2069019
+  );
+}
+
 async function postFacebookPage(
   post: FacebookPost,
   baseUrl: string
@@ -160,11 +183,12 @@ async function postFacebookPage(
       method: 'POST',
       body: params,
     });
-    if (!res.ok) {
-      const errText = await res.text();
+    if (res.ok) return;
+    const errText = await res.text();
+    if (!isFacebookImageError(errText)) {
       throw new Error(errText || 'Facebook photo post failed');
     }
-    return;
+    console.warn('Facebook photo upload failed; posting without image:', errText);
   }
 
   const params = new URLSearchParams({
