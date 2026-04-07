@@ -727,26 +727,48 @@ export default function App() {
     return `${cleanedContent}\n\n## Source Citation\n${list}`;
   };
 
-  const formatScheduleLabel = (value: string) => {
+  const parseLocalDateTime = (value?: string | null) => {
+    if (!value) return null;
     const normalized = value.includes('T') ? value : value.replace(' ', 'T');
-    const parsed = new Date(normalized);
-    if (Number.isNaN(parsed.getTime())) return value;
+    const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (match) {
+      const [, y, m, d, hh, mm, ss] = match;
+      return new Date(
+        Number(y),
+        Number(m) - 1,
+        Number(d),
+        Number(hh),
+        Number(mm),
+        Number(ss || 0)
+      );
+    }
+    const dateOnlyMatch = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnlyMatch) {
+      const [, y, m, d] = dateOnlyMatch;
+      return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    const fallback = new Date(normalized);
+    if (Number.isNaN(fallback.getTime())) return null;
+    return fallback;
+  };
+
+  const formatScheduleLabel = (value: string) => {
+    const parsed = parseLocalDateTime(value);
+    if (!parsed) return value;
     return parsed.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
   };
 
   const formatFeedbackTimestamp = (value?: string) => {
     if (!value) return 'Unknown date';
-    const normalized = value.includes('T') ? value : value.replace(' ', 'T');
-    const parsed = new Date(normalized);
-    if (Number.isNaN(parsed.getTime())) return value;
+    const parsed = parseLocalDateTime(value);
+    if (!parsed) return value;
     return parsed.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
   };
 
   const formatCrawlerDate = (value?: string) => {
     if (!value) return 'Unknown date';
-    const normalized = value.includes('T') ? value : value.replace(' ', 'T');
-    const parsed = new Date(normalized);
-    if (Number.isNaN(parsed.getTime())) return value;
+    const parsed = parseLocalDateTime(value);
+    if (!parsed) return value;
     return parsed.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   };
 
@@ -775,21 +797,18 @@ export default function App() {
   const toMysqlLocalDateTime = (localValue: string) => {
     if (!localValue) return localValue;
     const normalized = localValue.includes('T') ? localValue : localValue.replace(' ', 'T');
-    const parsed = new Date(normalized);
-    if (Number.isNaN(parsed.getTime())) return localValue;
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const yyyy = parsed.getFullYear();
-    const mm = pad(parsed.getMonth() + 1);
-    const dd = pad(parsed.getDate());
-    const hh = pad(parsed.getHours());
-    const min = pad(parsed.getMinutes());
+    const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (!match) return localValue;
+    const [, yyyy, mm, dd, hh, min] = match;
     return `${yyyy}-${mm}-${dd} ${hh}:${min}:00`;
   };
 
   const toLocalInputValue = (value: string) => {
     if (!value) return value;
-    if (value.includes('T')) return value.slice(0, 16);
-    return value.replace(' ', 'T').slice(0, 16);
+    const normalized = value.includes('T') ? value : value.replace(' ', 'T');
+    const match = normalized.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
+    if (match) return match[1];
+    return normalized.slice(0, 16);
   };
 
   const emptySeo: SEOData = { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
@@ -1934,8 +1953,8 @@ const handleUpload = async () => {
 
   const sortedScheduledBlogs = useMemo(() => {
     return [...scheduledBlogs].sort((a, b) => {
-      const timeA = new Date(a.scheduledFor).getTime();
-      const timeB = new Date(b.scheduledFor).getTime();
+      const timeA = (parseLocalDateTime(a.scheduledFor)?.getTime() ?? 0);
+      const timeB = (parseLocalDateTime(b.scheduledFor)?.getTime() ?? 0);
       if (Number.isNaN(timeA) || Number.isNaN(timeB)) {
         return (b.id || 0) - (a.id || 0);
       }
@@ -2402,80 +2421,6 @@ const handleUpload = async () => {
               </button>
             </div>
 
-            {savedBlogs.length === 0 ? (
-              <div className="py-20 text-center border-2 border-dashed border-zinc-200 rounded-3xl">
-                <FileText size={48} className="mx-auto text-zinc-200 mb-4" />
-                <p className="text-zinc-400 font-medium">No saved posts yet. Generate and upload a blog to create one.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {savedBlogs.map((row) => {
-                  const post = getFacebookPostFromRow(row);
-                  return (
-                    <motion.div
-                      key={`fb-${row.id}`}
-                      whileHover={{ y: -4 }}
-                      className="bg-white border border-black/5 rounded-3xl p-4 shadow-sm hover:shadow-xl transition-all"
-                    >
-                      <div className="bg-[#F0F2F5] p-4 rounded-2xl">
-                        <div className="bg-white border border-black/10 rounded-2xl overflow-hidden">
-                          <div className="flex items-start gap-3 p-4">
-                            <div className="w-10 h-10 rounded-full bg-[#E7F3FF] text-[#1877F2] font-bold flex items-center justify-center">
-                              {(post?.pageName || 'Blogistan').slice(0, 1)}
-                            </div>
-                            <div className="space-y-0.5">
-                              <div className="text-sm font-bold text-zinc-800">{post?.pageName || 'Blogistan'}</div>
-                              <div className="text-[11px] text-zinc-400">{new Date(row.created_at).toLocaleDateString()}</div>
-                            </div>
-                          </div>
-                          <div className="px-4 pb-3 text-sm text-zinc-700 whitespace-pre-wrap">
-                            {post?.text || 'No Facebook draft stored yet. Open the blog to generate one.'}
-                          </div>
-                          {resolveImageUrl(post?.imageUrl || row.image_url) && (
-                            <div className="aspect-video bg-zinc-100">
-                              <img
-                                src={resolveImageUrl(post?.imageUrl || row.image_url)}
-                                alt={row.topic}
-                                className="w-full h-full object-cover"
-                                referrerPolicy="no-referrer"
-                              />
-                            </div>
-                          )}
-                          <div className="p-4 border-t border-black/5 bg-zinc-50 space-y-1">
-                            <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-                              {(post?.link || buildDefaultFacebookLink()).replace(/^https?:\/\//, '')}
-                            </div>
-                            <div className="text-sm font-semibold text-zinc-700">{row.topic}</div>
-                          </div>
-                          {post?.hashtags?.length ? (
-                            <div className="px-4 py-3 border-t border-black/5 flex flex-wrap gap-2 text-xs text-[#1877F2]">
-                              {post.hashtags.map((tag) => (
-                                <span key={`${row.id}-${tag}`}>{tag}</span>
-                              ))}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="pt-4 grid grid-cols-2 gap-3">
-                        <button
-                          onClick={() => openBlogDetails(row.id)}
-                          className="py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-black transition-all"
-                        >
-                          Open Blog
-                        </button>
-                        <button
-                          onClick={() => { triggerNavigation('generator'); openBlogDetails(row.id); }}
-                          className="py-2 rounded-xl bg-[#1877F2] text-white text-xs font-bold hover:brightness-95 transition-all"
-                        >
-                          Edit Draft
-                        </button>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            )}
-
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4">
               <div className="bg-white border border-black/5 rounded-3xl p-6 shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
@@ -2599,6 +2544,81 @@ const handleUpload = async () => {
                 )}
               </div>
             </div>
+
+            {savedBlogs.length === 0 ? (
+              <div className="py-20 text-center border-2 border-dashed border-zinc-200 rounded-3xl">
+                <FileText size={48} className="mx-auto text-zinc-200 mb-4" />
+                <p className="text-zinc-400 font-medium">No saved posts yet. Generate and upload a blog to create one.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {savedBlogs.map((row) => {
+                  const post = getFacebookPostFromRow(row);
+                  return (
+                    <motion.div
+                      key={`fb-${row.id}`}
+                      whileHover={{ y: -4 }}
+                      className="bg-white border border-black/5 rounded-3xl p-4 shadow-sm hover:shadow-xl transition-all"
+                    >
+                      <div className="bg-[#F0F2F5] p-4 rounded-2xl">
+                        <div className="bg-white border border-black/10 rounded-2xl overflow-hidden">
+                          <div className="flex items-start gap-3 p-4">
+                            <div className="w-10 h-10 rounded-full bg-[#E7F3FF] text-[#1877F2] font-bold flex items-center justify-center">
+                              {(post?.pageName || 'Blogistan').slice(0, 1)}
+                            </div>
+                            <div className="space-y-0.5">
+                              <div className="text-sm font-bold text-zinc-800">{post?.pageName || 'Blogistan'}</div>
+                              <div className="text-[11px] text-zinc-400">{new Date(row.created_at).toLocaleDateString()}</div>
+                            </div>
+                          </div>
+                          <div className="px-4 pb-3 text-sm text-zinc-700 whitespace-pre-wrap">
+                            {post?.text || 'No Facebook draft stored yet. Open the blog to generate one.'}
+                          </div>
+                          {resolveImageUrl(post?.imageUrl || row.image_url) && (
+                            <div className="aspect-video bg-zinc-100">
+                              <img
+                                src={resolveImageUrl(post?.imageUrl || row.image_url)}
+                                alt={row.topic}
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            </div>
+                          )}
+                          <div className="p-4 border-t border-black/5 bg-zinc-50 space-y-1">
+                            <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                              {(post?.link || buildDefaultFacebookLink()).replace(/^https?:\/\//, '')}
+                            </div>
+                            <div className="text-sm font-semibold text-zinc-700">{row.topic}</div>
+                          </div>
+                          {post?.hashtags?.length ? (
+                            <div className="px-4 py-3 border-t border-black/5 flex flex-wrap gap-2 text-xs text-[#1877F2]">
+                              {post.hashtags.map((tag) => (
+                                <span key={`${row.id}-${tag}`}>{tag}</span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="pt-4 grid grid-cols-2 gap-3">
+                        <button
+                          onClick={() => openBlogDetails(row.id)}
+                          className="py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-black transition-all"
+                        >
+                          Open Blog
+                        </button>
+                        <button
+                          onClick={() => { triggerNavigation('generator'); openBlogDetails(row.id); }}
+                          className="py-2 rounded-xl bg-[#1877F2] text-white text-xs font-bold hover:brightness-95 transition-all"
+                        >
+                          Edit Draft
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            )}
+
           </motion.div>
         ) : view === 'manual' ? (
           <motion.div
