@@ -519,7 +519,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
           <div style={{ background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, padding: isMobile ? 20 : 32, marginBottom: isMobile ? 24 : 40 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>About</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 16, marginBottom: isMobile ? 14 : 20 }}>
-              <img src="/images/zain.png" alt="Zain" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
+              <img src="/images/favicon.png" alt="Zain" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
               <div>
                 <h4 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 500, marginBottom: 2 }}>Zahid</h4>
                 <p style={{ fontSize: 12, fontWeight: 500, color: theme.muted, textTransform: 'uppercase' }}>Blogger</p>

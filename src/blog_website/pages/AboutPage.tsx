@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { motion, useMotionValue, useTransform, animate, Variants, AnimatePresence, PanInfo } from 'framer-motion';
-import { useContext } from 'react';
 import { ThemeContext } from '../App';
 import { ChevronRight, FileText, MessageCircle, Share2 } from 'lucide-react';
 import AdPlaceholder from '../components/AdPlaceholder';
+import LottieLoader from '../components/LottieLoader';
 
 function Counter({ from, to, duration = 2 }: { from: number; to: number; duration?: number }) {
   const count = useMotionValue(from);
@@ -56,6 +56,7 @@ export default function AboutPage({}: AboutPageProps) {
   const { theme } = useContext(ThemeContext);
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
   const [index, setIndex] = useState(0);
+  const [imagesReady, setImagesReady] = useState(false);
 
   const isMobile = viewportWidth < 768;
   const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
@@ -64,6 +65,32 @@ export default function AboutPage({}: AboutPageProps) {
     const handleResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const sources = [
+      '/images/about_image.png',
+      '/images/AI_blog.png',
+      '/images/programer.png',
+      '/images/zain.png',
+      '/images/favicon.png',
+    ];
+    const preload = (src: string) =>
+      new Promise<void>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = src;
+      });
+
+    Promise.all(sources.map(preload)).then(() => {
+      if (!cancelled) setImagesReady(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const containerVars: Variants = {
@@ -91,6 +118,14 @@ export default function AboutPage({}: AboutPageProps) {
       goPrev();
     }
   };
+
+  if (!imagesReady) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: theme.background }}>
+        <LottieLoader kind="default" label="Loading page..." />
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: '100%', margin: '0 auto', paddingTop: isMobile ? 40 : 80, paddingBottom: isMobile ? 40 : 100, paddingLeft: isMobile ? 16 : 0, paddingRight: isMobile ? 16 : 0 }}>

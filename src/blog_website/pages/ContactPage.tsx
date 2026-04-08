@@ -8,6 +8,7 @@ import LottieLoader from '../components/LottieLoader';
 export default function ContactPage() {
   const { theme } = useContext(ThemeContext);
   const contactEmail = 'iblogistanpak.com@gmail.com';
+  const [imagesReady, setImagesReady] = useState(false);
   
   // Responsive state
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -20,6 +21,26 @@ export default function ContactPage() {
     const handleResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const sources = ['/images/contactinfo.png'];
+    const preload = (src: string) =>
+      new Promise<void>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = src;
+      });
+
+    Promise.all(sources.map(preload)).then(() => {
+      if (!cancelled) setImagesReady(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const [formData, setFormData] = useState({
@@ -88,6 +109,14 @@ export default function ContactPage() {
       console.error('Submission failed:', error);
     }
   };
+
+  if (!imagesReady) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: theme.background }}>
+        <LottieLoader kind="default" label="Loading page..." />
+      </div>
+    );
+  }
 
   return (
     <div style={{ backgroundColor: theme.background, minHeight: '100vh', fontFamily: 'Inter, sans-serif' }}>
