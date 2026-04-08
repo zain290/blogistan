@@ -484,7 +484,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                       <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: isMobile ? 8 : 12, width: '100%' }}>
                         <p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
-                          By Zain - {new Date(b.created_at).toLocaleDateString()}
+                          By Zahid - {new Date(b.created_at).toLocaleDateString()}
                         </p>
                         <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
                           <IoHeart size={14} /> {b.likes ?? 0}

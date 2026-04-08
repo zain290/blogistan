@@ -443,7 +443,7 @@ async function startServer() {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>cnady Admin Login</title>
+  <title>ForMe Ai Admin Login</title>
   <style>
     :root{--brand:#E8391D;--bg:#FFFCFA;--text:#111111;--muted:#6b7280;--surface:#ffffff;--ring:rgba(232,57,29,0.2)}
     *{box-sizing:border-box}
@@ -464,8 +464,8 @@ async function startServer() {
 </head>
 <body>
   <form id="login" method="post" action="/ai/login">
-    <div class="brand"><span class="mark">C</span><h2>cnady</h2></div>
-    <p class="sub">Sign in to access protected cnady routes.</p>
+    <div class="brand"><span class="mark">F</span><h2>ForMe Ai</h2></div>
+    <p class="sub">Sign in to access protected ForMe Ai routes.</p>
     <label>Email or user<input name="user" required /></label>
     <label>Password<input name="pass" type="password" required /></label>
     <button type="submit">Sign in</button>

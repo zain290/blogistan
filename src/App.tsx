@@ -315,7 +315,7 @@ export default function App() {
     }
   };
 
-  const triggerNavigation = (nextView: 'generator' | 'history' | 'manual' | 'feedback') => {
+  const triggerNavigation = (nextView: 'generator' | 'history' | 'manual' | 'feedback' | 'facebook') => {
     if (view === nextView) {
       setIsMenuOpen(false);
       return;
@@ -635,9 +635,15 @@ export default function App() {
     return `${base}/blog_website`;
   };
 
-  const normalizeHashtags = (tags: string[], topicValue?: string, seoValue?: SEOData) => {
-    const MAX_TAGS = 7;
-    const MIN_TAGS = 5;
+  const normalizeHashtags = (
+    tags: string[],
+    topicValue?: string,
+    seoValue?: SEOData,
+    opts?: { includeDefaults?: boolean; minTags?: number; maxTags?: number }
+  ) => {
+    const MAX_TAGS = opts?.maxTags ?? 7;
+    const MIN_TAGS = opts?.minTags ?? 5;
+    const includeDefaults = opts?.includeDefaults ?? true;
     const defaults = [
       toHashtag('blogistan'),
       toHashtag(topicValue || ''),
@@ -650,8 +656,9 @@ export default function App() {
       .map((t) => String(t || '').trim())
       .filter(Boolean)
       .map((t) => (t.startsWith('#') ? t : `#${t}`));
-    const unique = Array.from(new Set([...cleaned, ...defaults]));
-    if (unique.length < MIN_TAGS && seoValue) {
+    const base = Array.from(new Set(cleaned));
+    const unique = includeDefaults ? Array.from(new Set([...base, ...defaults])) : base;
+    if (includeDefaults && unique.length < MIN_TAGS && seoValue) {
       const generated = buildHashtags(topicValue || '', seoValue, MAX_TAGS);
       for (const tag of generated) {
         if (!unique.includes(tag)) unique.push(tag);
@@ -708,7 +715,9 @@ export default function App() {
       ...base,
       text,
       link,
-      hashtags: normalizeHashtags(tags.length ? Array.from(new Set(tags)) : base.hashtags, manualTopic.trim(), seo),
+      hashtags: tags.length
+        ? normalizeHashtags(Array.from(new Set(tags)), manualTopic.trim(), seo, { includeDefaults: false })
+        : base.hashtags,
     };
   };
 
@@ -1147,7 +1156,8 @@ export default function App() {
     const resolvedHashtags = normalizeHashtags(
       post.hashtags || [],
       blog?.title || manualTopic || 'Untitled post',
-      blog?.seo || buildManualSeoData()
+      blog?.seo || buildManualSeoData(),
+      { includeDefaults: false }
     );
     const payload = {
       title: blog?.title || manualTopic || 'Untitled post',
@@ -1184,7 +1194,8 @@ export default function App() {
     const resolvedHashtags = normalizeHashtags(
       post.hashtags || [],
       blog?.title || manualTopic || 'Untitled post',
-      blog?.seo || buildManualSeoData()
+      blog?.seo || buildManualSeoData(),
+      { includeDefaults: false }
     );
     const payload = {
       title: blog?.title || manualTopic || 'Untitled post',
@@ -3441,7 +3452,14 @@ const handleUpload = async () => {
                           .map((tag) => tag.trim())
                           .filter(Boolean)
                           .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`));
-                        updateFacebookPost({ hashtags: normalizeHashtags(Array.from(new Set(tags)), blog?.title || topic || '', blog?.seo || emptySeo) });
+                        updateFacebookPost({
+                          hashtags: normalizeHashtags(
+                            Array.from(new Set(tags)),
+                            blog?.title || topic || '',
+                            blog?.seo || emptySeo,
+                            { includeDefaults: false }
+                          ),
+                        });
                       }}
                       className="w-full px-4 py-3 bg-zinc-50 border border-black/5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
                     />
