@@ -199,6 +199,8 @@ export default function App() {
   const [showFacebookScheduleModal, setShowFacebookScheduleModal] = useState(false);
   const [facebookScheduleTime, setFacebookScheduleTime] = useState('');
   const [facebookScheduleError, setFacebookScheduleError] = useState('');
+  const [facebookScheduleLoading, setFacebookScheduleLoading] = useState(false);
+  const [facebookScheduleSuccess, setFacebookScheduleSuccess] = useState(false);
   const [facebookPostsVisible, setFacebookPostsVisible] = useState(3);
   const [facebookSchedulesVisible, setFacebookSchedulesVisible] = useState(3);
   const [editingFacebookScheduleId, setEditingFacebookScheduleId] = useState<number | null>(null);
@@ -721,6 +723,43 @@ export default function App() {
     };
   };
 
+  const normalizeFacebookKey = (value?: string | null) =>
+    String(value || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+
+  const buildFacebookPostKey = (payload?: { title?: string; text?: string; link?: string }) =>
+    [
+      normalizeFacebookKey(payload?.title),
+      normalizeFacebookKey(payload?.text),
+      normalizeFacebookKey(payload?.link),
+    ].join('||');
+
+  const uploadedFacebookKeys = useMemo(() => {
+    return new Set(
+      (facebookPosts || []).map((row) =>
+        buildFacebookPostKey({
+          title: row?.title,
+          text: row?.text,
+          link: row?.link,
+        })
+      )
+    );
+  }, [facebookPosts]);
+
+  const scheduledFacebookKeys = useMemo(() => {
+    return new Set(
+      (facebookSchedules || []).map((row) =>
+        buildFacebookPostKey({
+          title: row?.title,
+          text: row?.text,
+          link: row?.link,
+        })
+      )
+    );
+  }, [facebookSchedules]);
+
   const parseSourcesInput = (raw: string) =>
     normalizeSources(
       raw
@@ -1191,6 +1230,10 @@ export default function App() {
   };
 
   const scheduleFacebookPost = async (post: FacebookPost, scheduledFor: string) => {
+    if (facebookScheduleLoading) return;
+    setFacebookScheduleLoading(true);
+    setFacebookScheduleSuccess(false);
+    setFacebookScheduleError('');
     const resolvedHashtags = normalizeHashtags(
       post.hashtags || [],
       blog?.title || manualTopic || 'Untitled post',
@@ -1206,17 +1249,23 @@ export default function App() {
       pageName: post.pageName || 'Blogistan',
       scheduledFor,
     };
-    const res = await fetch('/api/facebook-schedules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(errText || 'Failed to schedule Facebook post');
+    try {
+      const res = await fetch('/api/facebook-schedules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || 'Failed to schedule Facebook post');
+      }
+      await fetchFacebookSchedules();
+      setFacebookScheduleSuccess(true);
+      window.setTimeout(() => setFacebookScheduleSuccess(false), 3200);
+    } finally {
+      setFacebookScheduleLoading(false);
     }
-    await fetchFacebookSchedules();
   };
 
   const fetchScheduleById = async (id: number) => {
@@ -1505,8 +1554,9 @@ export default function App() {
   const handleOpenScheduleQueue = async (id?: number) => {
     setShowScheduleQueueModal(true);
     const list = scheduledBlogs.length === 0 ? await fetchScheduledBlogs(true) : scheduledBlogs;
+    const safeList = list || [];
     if (id) {
-      const entry = list.find((b) => b.id === id);
+      const entry = safeList.find((b) => b.id === id);
       try {
         const full = entry?.content ? entry : await fetchScheduleById(id);
         if (full) {
@@ -1975,15 +2025,14 @@ const handleUpload = async () => {
     });
   }, [scheduledBlogs]);
 
-  const facebookPreview = blog
-    ? blog.facebookPost || buildFacebookPostDraft({
-        topic: blog.title,
-        content: blog.content,
-        seo: blog.seo,
-        imageUrl: blog.imageUrl,
-        link: blog.facebookPost?.link,
-      })
-    : null;
+  const currentFacebookPost = blog?.facebookPost;
+  const facebookPreview = currentFacebookPost || (blog ? buildFacebookPostDraft({
+    topic: blog.title,
+    content: blog.content,
+    seo: blog.seo,
+    imageUrl: blog.imageUrl,
+    link: currentFacebookPost?.link,
+  }) : null);
 
   const manualFacebookPreview = useMemo(() => {
     if (!manualTopic.trim() && !manualContent.trim()) return null;
@@ -2038,6 +2087,26 @@ const handleUpload = async () => {
             className="fixed top-6 right-6 z-[130] bg-red-600 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold"
           >
             {facebookUploadError}
+          </motion.div>
+        )}
+        {facebookScheduleSuccess && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-6 right-6 z-[130] bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold"
+          >
+            Facebook post scheduled successfully.
+          </motion.div>
+        )}
+        {facebookScheduleError && !showFacebookScheduleModal && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-6 right-6 z-[130] bg-red-600 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold"
+          >
+            {facebookScheduleError}
           </motion.div>
         )}
       </AnimatePresence>
@@ -2565,12 +2634,32 @@ const handleUpload = async () => {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {savedBlogs.map((row) => {
                   const post = getFacebookPostFromRow(row);
+                  const postKey = buildFacebookPostKey({
+                    title: row?.topic || '',
+                    text: post?.text || '',
+                    link: post?.link || buildDefaultFacebookLink(),
+                  });
+                  const isUploaded = uploadedFacebookKeys.has(postKey);
+                  const isScheduled = scheduledFacebookKeys.has(postKey);
                   return (
                     <motion.div
                       key={`fb-${row.id}`}
                       whileHover={{ y: -4 }}
                       className="bg-white border border-black/5 rounded-3xl p-4 shadow-sm hover:shadow-xl transition-all"
                     >
+                      {(isUploaded || isScheduled) && (
+                        <div className="flex items-center justify-end">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider",
+                              isUploaded ? "bg-emerald-50 text-emerald-600" : "bg-blue-50 text-blue-600"
+                            )}
+                          >
+                            <Check size={12} />
+                            {isUploaded ? 'Uploaded' : 'Scheduled'}
+                          </span>
+                        </div>
+                      )}
                       <div className="bg-[#F0F2F5] p-4 rounded-2xl">
                         <div className="bg-white border border-black/10 rounded-2xl overflow-hidden">
                           <div className="flex items-start gap-3 p-4">
@@ -4070,21 +4159,27 @@ const handleUpload = async () => {
                       setShowFacebookScheduleModal(false);
                       setFacebookScheduleTime('');
                       setFacebookScheduleError('');
-                      await fetchFacebookSchedules();
                     } catch (err) {
                       console.error(err);
                       setFacebookScheduleError('Failed to schedule Facebook post');
                     }
                   }}
-                  disabled={!facebookScheduleTime}
+                  disabled={!facebookScheduleTime || facebookScheduleLoading}
                   className={cn(
                     "w-full py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2",
-                    facebookScheduleTime
+                    facebookScheduleTime && !facebookScheduleLoading
                       ? "bg-[#1877F2] text-white hover:brightness-95"
                       : "bg-zinc-200 text-zinc-500 cursor-not-allowed"
                   )}
                 >
-                  Schedule Facebook Post
+                  {facebookScheduleLoading ? (
+                    <>
+                      <Loader2 size={18} className="animate-spin" />
+                      Scheduling...
+                    </>
+                  ) : (
+                    'Schedule Facebook Post'
+                  )}
                 </button>
               </div>
             </motion.div>

@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FileWarning } from 'lucide-react';
-import { useContext } from 'react';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { IoHeartOutline, IoHeart, IoShareOutline } from 'react-icons/io5';
 import { ThemeContext } from '../App';
@@ -40,6 +39,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const [likeCount, setLikeCount] = useState(0);
   const [showFullContent, setShowFullContent] = useState(false);
   const likeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [shareNotice, setShareNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Responsive breakpoints
   const isMobile = viewportWidth < 768;
@@ -144,6 +144,50 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
     }, 4000);
     return () => clearInterval(timer);
   }, [latestPosts]);
+
+  const pushShareNotice = (type: 'success' | 'error', message: string) => {
+    setShareNotice({ type, message });
+    window.setTimeout(() => setShareNotice(null), 2600);
+  };
+
+  const copyToClipboard = async (text: string) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textarea);
+  };
+
+  const handleShare = async () => {
+    if (!post) return;
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: post.topic,
+          text: post.topic,
+          url,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await copyToClipboard(url);
+      pushShareNotice('success', 'Link copied to clipboard.');
+    } catch {
+      pushShareNotice('error', 'Unable to copy link. Please copy manually.');
+    }
+  };
   if (loading) {
     return <LottieLoader kind="default" size={500} />;
   }
@@ -207,6 +251,22 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
 
   return (
     <>
+    <AnimatePresence>
+      {shareNotice && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          className="fixed top-6 right-6 z-[120] px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold"
+          style={{
+            background: shareNotice.type === 'success' ? '#16A34A' : '#DC2626',
+            color: '#FFFFFF',
+          }}
+        >
+          {shareNotice.message}
+        </motion.div>
+      )}
+    </AnimatePresence>
     <div style={{ maxWidth: '100%', margin: '0 auto', padding: isMobile ? '20px 16px 40px' : '40px 24px 80px' }}>
       <div style={{ 
         display: 'grid', 
@@ -395,18 +455,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                     </span>
                     <motion.button
                       aria-label="Share post"
-                      onClick={() => {
-                        if (navigator.share) {
-                          navigator.share({
-                            title: post.topic,
-                            url: window.location.href
-                          });
-                        } else {
-                          navigator.clipboard.writeText(window.location.href).then(() => {
-                            alert('Link copied to clipboard!');
-                          });
-                        }
-                      }}
+                      onClick={handleShare}
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
                       style={{
