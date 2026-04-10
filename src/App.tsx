@@ -106,7 +106,7 @@ const IMAGE_STYLES = [
 ];
 
 // Allowed categories for blog uploads
-const ALLOWED_CATEGORIES = ['HISTORY', 'Business', 'Sports', 'Digital', 'News', 'Education', 'TECH', 'Trends'];
+const ALLOWED_CATEGORIES = ['HISTORY', 'Business', 'Sports', 'Digital', 'News', 'Education', 'TECH', 'Trends ','Norms'];
 
 export default function App() {
   // Local types (do not import server-side types into client bundle)
@@ -2025,14 +2025,15 @@ const handleUpload = async () => {
     });
   }, [scheduledBlogs]);
 
-  const currentFacebookPost = blog?.facebookPost;
-  const facebookPreview = currentFacebookPost || (blog ? buildFacebookPostDraft({
-    topic: blog.title,
-    content: blog.content,
-    seo: blog.seo,
-    imageUrl: blog.imageUrl,
-    link: currentFacebookPost?.link,
-  }) : null);
+  const facebookPreview = blog
+    ? blog.facebookPost || buildFacebookPostDraft({
+        topic: blog.title,
+        content: blog.content,
+        seo: blog.seo,
+        imageUrl: blog.imageUrl,
+        link: blog.facebookPost?.link,
+      })
+    : null;
 
   const manualFacebookPreview = useMemo(() => {
     if (!manualTopic.trim() && !manualContent.trim()) return null;
