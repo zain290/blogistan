@@ -21,6 +21,7 @@ console.log("AI_ADMIN_USER:", process.env.AI_ADMIN_USER);
 console.log("AI_ADMIN_PASS:", process.env.AI_ADMIN_PASS);
 // Import AI service functions (server-side only)
 import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSEOFallback, generateContentFallback, generateImageFallback, generateTrendingTopics, generateTrendingTopicsFallback, generateFacebookPost, type TrendingTopicsResult, type FacebookPost } from './src/services/Ai';
+import { generateSitemap } from './src/services/sitemap';
 
 /**
  * DATABASE SETUP
@@ -338,6 +339,11 @@ async function startServer() {
   const PORT = parseInt(process.env.PORT || '3000', 10);
   await warmBlogCache();
   try {
+    await generateSitemap();
+  } catch (err) {
+    console.warn('Failed to generate initial sitemap:', err);
+  }
+  try {
     await purgePublishedSchedules();
     await purgePublishedFacebookSchedules();
   } catch (err) {
@@ -348,6 +354,11 @@ async function startServer() {
       const published = await publishDueSchedules(mapScheduleEntryImage);
       if (published > 0) {
         console.log(`Published ${published} scheduled blog(s).`);
+        try {
+          await generateSitemap();
+        } catch (err) {
+          console.warn('Failed to update sitemap after publishing schedules:', err);
+        }
       }
       const fbPublished = await publishDueFacebookSchedules(async (entry) => {
         const baseUrl = getAppBaseUrlFromEnv();
@@ -833,6 +844,11 @@ app.post('/api/generate', async (req, res) => {
           facebook_post_json: JSON.stringify(normalizedFacebookPost),
         });
       }
+      try {
+        await generateSitemap();
+      } catch (err) {
+        console.warn('Failed to update sitemap after blog upload:', err);
+      }
       res.json({ success: true, id });
     } catch (error) {
       console.error("Upload error:", error);
@@ -1315,6 +1331,11 @@ app.post('/api/generate', async (req, res) => {
       if (schedule?.image_url) {
         await deleteImageIfLocal(schedule.image_url);
       }
+      try {
+        await generateSitemap();
+      } catch (err) {
+        console.warn('Failed to update sitemap after blog deletion:', err);
+      }
       return res.json({ success: true });
     } catch (error) {
       console.error('Failed to delete blog:', error);
@@ -1353,6 +1374,11 @@ app.post('/api/generate', async (req, res) => {
         facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : null,
       });
       if (!updated) return res.status(404).json({ error: 'Not found' });
+      try {
+        await generateSitemap();
+      } catch (err) {
+        console.warn('Failed to update sitemap after blog update:', err);
+      }
       return res.json({ success: true, imageUrl });
     } catch (error) {
       console.error('Failed to update blog:', error);

@@ -1,0 +1,70 @@
+import fs from 'fs/promises';
+import path from 'path';
+import { getAllBlogs } from '../db';
+
+const BASE_URL = 'https://blogistan.zemz.pro/blog_website';
+
+export async function generateSitemap() {
+  try {
+    const blogs = await getAllBlogs();
+    const sitemapPath = path.join(process.cwd(), 'public', 'sitemap.xml');
+
+    const staticPages = [
+      { url: '', changefreq: 'daily', priority: '1.0' },
+      { url: '/about', changefreq: 'weekly', priority: '0.8' },
+      { url: '/contact', changefreq: 'weekly', priority: '0.8' },
+      { url: '/privacy', changefreq: 'monthly', priority: '0.5' },
+      { url: '/disclaimer', changefreq: 'monthly', priority: '0.5' },
+      { url: '/feedback', changefreq: 'weekly', priority: '0.8' },
+      { url: '/all', changefreq: 'daily', priority: '0.9' },
+    ];
+
+    const today = new Date().toISOString().split('T')[0];
+
+    const staticEntries = staticPages.map(page => `  <url>
+    <loc>${BASE_URL}${page.url}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>${page.changefreq}</changefreq>
+    <priority>${page.priority}</priority>
+  </url>`).join('\n');
+
+    const postEntries = blogs.map(blog => {
+      const lastmod = blog.created_at ? new Date(blog.created_at).toISOString().split('T')[0] : today;
+      return `  <url>
+    <loc>${BASE_URL}/post/${blog.id}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>`;
+    }).join('\n');
+
+    const categories = new Set<string>();
+    blogs.forEach(blog => {
+      if (blog.category) {
+        blog.category.split(',').forEach(c => {
+          const cat = c.trim().toUpperCase();
+          if (cat) categories.add(cat);
+        });
+      }
+    });
+
+    const categoryEntries = Array.from(categories).map(cat => `  <url>
+    <loc>${BASE_URL}/category/${encodeURIComponent(cat.toLowerCase())}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>`).join('\n');
+
+    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${staticEntries}
+${categoryEntries}
+${postEntries}
+</urlset>`;
+
+    await fs.writeFile(sitemapPath, sitemap);
+    console.log(`✅ Sitemap updated with ${blogs.length} posts and ${categories.size} categories.`);
+  } catch (error) {
+    console.error('❌ Failed to update sitemap:', error);
+  }
+}

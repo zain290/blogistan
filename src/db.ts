@@ -10,7 +10,7 @@ const dbConfig = {
   password: process.env.DB_PASSWORD || 'samsung1',
   database: process.env.DB_NAME || 'blogs',
   port: Number(process.env.DB_PORT || 3306),
-  socketPath: process.env.DB_SOCKET || undefined,
+  socketPath: process.platform !== 'win32' ? (process.env.DB_SOCKET || undefined) : undefined,
   connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
