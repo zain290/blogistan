@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /blog_website/
+Allow: /images/
+Allow: /public/
+Allow: /sitemap.xml
+Disallow: /ai/
+Disallow: /api/
+
+Sitemap: https://blogistan.zemz.pro/sitemap.xml
+
+# Public Blog (/blog_website) - Indexed for SEO/Google Search Console
+# Private AI Admin (/ai) - Noindex (internal only)
+# Note: Update base domain for production deployment
