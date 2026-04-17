@@ -197,7 +197,7 @@ export default function ContactPage() {
 
             <div>
               <h5 style={labelHeaderStyle}>HOW TO FIND US</h5>
-              <p style={{ ...infoTextStyle, lineHeight: 1.6 }}>6th road Mariyam business Center<br />46000, Pakistan</p>
+              <p style={{ ...infoTextStyle, lineHeight: 1.6 }}>Virtual World<br /> Pakistan</p>
             </div>
 
             <div>

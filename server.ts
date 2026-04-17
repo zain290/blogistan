@@ -332,6 +332,9 @@ async function storeImageFromBase64(input: string, label: string, kind: "blog" |
  */
 async function startServer() {
   const app = express();
+  // Respect X-Forwarded-* headers when behind a reverse proxy (common in production hosting).
+  // This makes req.secure reflect the real client protocol.
+  app.set('trust proxy', 1);
   const PORT = parseInt(process.env.PORT || '3000', 10);
   await warmBlogCache();
   try {
@@ -502,8 +505,34 @@ async function startServer() {
     if (!user || !pass) return res.status(400).send('Missing credentials');
     if (user === ADMIN_USER && pass === ADMIN_PASS) {
       const token = Buffer.from(`${user}:${pass}`).toString('base64');
-      // Set cookie for 30 days with SameSite for better compatibility
-      res.setHeader('Set-Cookie', `ai_auth=${token}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax`);
+      const maxAgeSeconds = 60 * 60 * 24 * 30;
+      const rawSameSite = String(process.env.AI_COOKIE_SAMESITE || 'Lax').trim().toLowerCase();
+      const sameSite =
+        rawSameSite === 'none' ? 'None' : rawSameSite === 'strict' ? 'Strict' : 'Lax';
+
+      const wantsSecure = String(process.env.AI_COOKIE_SECURE || '').trim().toLowerCase() === 'true';
+      const isHttps = Boolean(
+        (req as any).secure ||
+          String(req.headers['x-forwarded-proto'] || '').toLowerCase().includes('https')
+      );
+
+      const cookieParts = [
+        `ai_auth=${token}`,
+        'Path=/',
+        `Max-Age=${maxAgeSeconds}`,
+        `SameSite=${sameSite}`,
+        'HttpOnly',
+      ];
+
+      const cookieDomain = String(process.env.AI_COOKIE_DOMAIN || '').trim();
+      if (cookieDomain) cookieParts.push(`Domain=${cookieDomain}`);
+
+      // SameSite=None requires Secure, and Secure cookies require HTTPS.
+      if (sameSite === 'None' || wantsSecure || (process.env.NODE_ENV === 'production' && isHttps)) {
+        cookieParts.push('Secure');
+      }
+
+      res.setHeader('Set-Cookie', cookieParts.join('; '));
       // If request expects HTML, redirect
       const accept = req.headers.accept || '';
       if (accept.includes('text/html')) return res.redirect('/ai/');
@@ -523,7 +552,8 @@ app.use('/ai', (req, res, next) => {
 
   // 3. Otherwise, redirect to login
   if (req.method === 'GET') return res.redirect('/ai/login');
-  
+
+  return res.status(401).json({ error: 'Authentication required' });
 });
 
   // Serve uploaded images as public assets

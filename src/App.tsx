@@ -106,9 +106,65 @@ const IMAGE_STYLES = [
 ];
 
 // Allowed categories for blog uploads
-const ALLOWED_CATEGORIES = ['HISTORY', 'Business', 'Sports', 'Digital', 'News', 'Education', 'TECH', 'Trends ','Norms'];
+const ALLOWED_CATEGORIES = ['HISTORY', 'Business', 'Sports', 'Digital', 'News', 'Education', 'TECH', 'Trends', 'Norms'];
 
 export default function App() {
+  const API_BASE_URL = String((import.meta as any).env?.VITE_API_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+
+  const apiUrl = (path: string) => {
+    if (!API_BASE_URL) return path;
+    if (!path) return API_BASE_URL;
+    return path.startsWith('/') ? `${API_BASE_URL}${path}` : `${API_BASE_URL}/${path}`;
+  };
+
+  const apiFetch = (path: string, init?: RequestInit) => fetch(apiUrl(path), init);
+
+  const readApiError = async (res: Response): Promise<string> => {
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      try {
+        const data = await res.json();
+        if (data && typeof data === 'object' && 'error' in data && typeof (data as any).error === 'string') {
+          return (data as any).error;
+        }
+        return JSON.stringify(data);
+      } catch {
+        // fall through to text
+      }
+    }
+    try {
+      const text = await res.text();
+      return text || res.statusText || 'Request failed';
+    } catch {
+      return res.statusText || 'Request failed';
+    }
+  };
+
+  const PUBLIC_BASE_URL = String((import.meta as any).env?.VITE_PUBLIC_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+
+  const getPublicBaseUrl = () => {
+    if (PUBLIC_BASE_URL) return PUBLIC_BASE_URL;
+    if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
+    return 'http://localhost:3000';
+  };
+
+  const buildPublicBlogLink = (id?: number) => {
+    const base = getPublicBaseUrl();
+    return id ? `${base}/blog_website/post/${id}` : `${base}/blog_website`;
+  };
+
+  const withFacebookLink = (post: FacebookPost, link: string): FacebookPost => {
+    const cleaned = String(post.text || '')
+      .replace(/\n?\s*Read the full post:\s*\S+\s*/gi, '')
+      .trim();
+    const text = cleaned ? `${cleaned}\n\nRead the full post: ${link}` : `Read the full post: ${link}`;
+    return { ...post, link, text };
+  };
+
   // Local types (do not import server-side types into client bundle)
   interface SEOData {
     trendingKeywords: string[];
@@ -282,7 +338,7 @@ export default function App() {
   const fetchSavedBlogs = async (reset: boolean = true) => {
     try {
       const offset = reset ? 0 : savedBlogs.length;
-      const response = await fetch(`/api/blogs?fields=adminList&limit=${SAVED_PAGE_SIZE}&offset=${offset}`);
+      const response = await apiFetch(`/api/blogs?fields=adminList&limit=${SAVED_PAGE_SIZE}&offset=${offset}`);
       if (response.ok) {
         const data = await response.json();
         const rows = Array.isArray(data) ? data : [];
@@ -302,7 +358,7 @@ export default function App() {
     setFeedbackLoading(true);
     setFeedbackError('');
     try {
-      const response = await fetch('/api/feedback');
+      const response = await apiFetch('/api/feedback');
       if (!response.ok) {
         const errText = await response.text();
         throw new Error(errText || 'Failed to fetch feedback');
@@ -377,7 +433,7 @@ export default function App() {
     setCrawlerResults([]);
     try {
       const urls = parseCrawlerUrls(crawlerUrls);
-      const res = await fetch('/api/crawl-topics', {
+      const res = await apiFetch('/api/crawl-topics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -404,7 +460,7 @@ export default function App() {
   const fetchCrawlerSets = async () => {
     setCrawlerSetsLoading(true);
     try {
-      const res = await fetch('/api/crawler-sets', { credentials: 'include' });
+      const res = await apiFetch('/api/crawler-sets', { credentials: 'include' });
       if (!res.ok) {
         const errText = await res.text();
         throw new Error(errText || 'Failed to load saved sets');
@@ -422,7 +478,7 @@ export default function App() {
     if (crawlerSaving || crawlerResults.length === 0) return;
     setCrawlerSaving(true);
     try {
-      const res = await fetch('/api/crawler-sets', {
+      const res = await apiFetch('/api/crawler-sets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -445,7 +501,7 @@ export default function App() {
     if (crawlerDeletingId) return;
     setCrawlerDeletingId(id);
     try {
-      const res = await fetch(`/api/crawler-sets/${id}`, {
+      const res = await apiFetch(`/api/crawler-sets/${id}`, {
         method: 'DELETE',
         credentials: 'include',
       });
@@ -476,7 +532,7 @@ export default function App() {
           ? { specialRequirements: specialRequirements.trim() }
           : {}),
       };
-      const res = await fetch('/api/generate', {
+      const res = await apiFetch('/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
           credentials: 'include',   // 🔥 THIS IS IMPORTANT
@@ -506,7 +562,7 @@ export default function App() {
     if (!blog) return;
     setRegeneratingImage(true);
     try {
-      const res = await fetch('/api/generate-image', {
+      const res = await apiFetch('/api/generate-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic, title: blog.title, style: selectedStyle }),
@@ -528,23 +584,23 @@ export default function App() {
 
   // catagories 
 
-  const parseAndValidateCategories = (raw: string): { categories: string[] } | { error: string } => {
-    const selected = raw
-      .split(',')
-      .map((c) => c.trim())
-      .filter(Boolean);
+	  const parseAndValidateCategories = (raw: string): { categories: string[] } | { error: string } => {
+	    const selected = raw
+	      .split(',')
+	      .map((c) => c.trim())
+	      .filter(Boolean);
 
     if (selected.length === 0) return { error: 'At least one category is required' };
     if (selected.length > 3) return { error: 'Maximum 3 categories allowed' };
 
-    const normalized = selected.map((c) => {
-      const match = ALLOWED_CATEGORIES.find((a) => a.toLowerCase() === c.toLowerCase());
-      return match ?? c;
-    });
+	    const normalized = selected.map((c) => {
+	      const match = ALLOWED_CATEGORIES.find((a) => a.trim().toLowerCase() === c.toLowerCase());
+	      return match ?? c;
+	    });
 
-    const invalid = normalized.filter(
-      (c) => !ALLOWED_CATEGORIES.some((a) => a.toLowerCase() === c.toLowerCase())
-    );
+	    const invalid = normalized.filter(
+	      (c) => !ALLOWED_CATEGORIES.some((a) => a.trim().toLowerCase() === c.toLowerCase())
+	    );
 
     if (invalid.length > 0) {
       return { error: `Invalid: ${invalid.join(', ')}. Use only: ${ALLOWED_CATEGORIES.join(', ')}` };
@@ -633,8 +689,7 @@ export default function App() {
   };
 
   const buildDefaultFacebookLink = () => {
-    const base = 'http://119.156.31.11:3000';
-    return `${base}/blog_website`;
+    return buildPublicBlogLink();
   };
 
   const normalizeHashtags = (
@@ -1081,7 +1136,7 @@ export default function App() {
   const fetchScheduledBlogs = async (reset: boolean = true) => {
     try {
       const offset = reset ? 0 : scheduledBlogsRef.current.length;
-      const res = await fetch(`/api/schedules?limit=${QUEUE_PAGE_SIZE}&offset=${offset}`, { credentials: 'include' });
+      const res = await apiFetch(`/api/schedules?limit=${QUEUE_PAGE_SIZE}&offset=${offset}`, { credentials: 'include' });
       if (!res.ok) return;
       const data = await res.json();
       const normalized = (data || []).map(normalizeSchedule);
@@ -1114,7 +1169,7 @@ export default function App() {
   const fetchFacebookPosts = async () => {
     setFacebookPostsLoading(true);
     try {
-      const res = await fetch('/api/facebook-posts', { credentials: 'include' });
+      const res = await apiFetch('/api/facebook-posts', { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to load Facebook posts');
       const rows = await res.json();
       setFacebookPosts(Array.isArray(rows) ? rows : []);
@@ -1128,7 +1183,7 @@ export default function App() {
   const fetchFacebookSchedules = async () => {
     setFacebookSchedulesLoading(true);
     try {
-      const res = await fetch('/api/facebook-schedules', { credentials: 'include' });
+      const res = await apiFetch('/api/facebook-schedules', { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to load Facebook schedules');
       const rows = await res.json();
       setFacebookSchedules(Array.isArray(rows) ? rows : []);
@@ -1158,7 +1213,7 @@ export default function App() {
       return;
     }
     try {
-      await fetch(`/api/facebook-schedules/${editingFacebookScheduleId}`, {
+      await apiFetch(`/api/facebook-schedules/${editingFacebookScheduleId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1177,7 +1232,7 @@ export default function App() {
 
   const deleteFacebookSchedule = async (id: number) => {
     try {
-      await fetch(`/api/facebook-schedules/${id}`, {
+      await apiFetch(`/api/facebook-schedules/${id}`, {
         method: 'DELETE',
         credentials: 'include',
       });
@@ -1207,7 +1262,7 @@ export default function App() {
       pageName: post.pageName || 'Blogistan',
     };
     try {
-      const res = await fetch('/api/facebook-posts', {
+      const res = await apiFetch('/api/facebook-posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1250,7 +1305,7 @@ export default function App() {
       scheduledFor,
     };
     try {
-      const res = await fetch('/api/facebook-schedules', {
+      const res = await apiFetch('/api/facebook-schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1269,7 +1324,7 @@ export default function App() {
   };
 
   const fetchScheduleById = async (id: number) => {
-    const res = await fetch(`/api/schedules/${id}`, { credentials: 'include' });
+    const res = await apiFetch(`/api/schedules/${id}`, { credentials: 'include' });
     if (!res.ok) throw new Error('Failed to load schedule');
     const row = await res.json();
     return normalizeSchedule(row);
@@ -1319,7 +1374,7 @@ export default function App() {
       }
       setIsScheduling(true);
       try {
-        await fetch(`/api/schedules/${viewingScheduleId}`, {
+        await apiFetch(`/api/schedules/${viewingScheduleId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -1373,7 +1428,7 @@ export default function App() {
               imageUrl: blog!.imageUrl,
             })
         : undefined;
-      await fetch('/api/schedules', {
+      await apiFetch('/api/schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1476,7 +1531,7 @@ export default function App() {
     const normalizedCategory = catResult.categories.join(', ');
     setIsScheduling(true);
     try {
-      await fetch(`/api/schedules/${editingScheduleId}`, {
+      await apiFetch(`/api/schedules/${editingScheduleId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1516,7 +1571,7 @@ export default function App() {
     });
     setIsScheduling(true);
     try {
-      const response = await fetch(`/api/schedules/${viewingScheduleId}`, {
+      const response = await apiFetch(`/api/schedules/${viewingScheduleId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1600,7 +1655,7 @@ export default function App() {
     if (!confirmDelete) return;
     setIsScheduling(true);
     try {
-      await fetch(`/api/schedules/${id}`, {
+      await apiFetch(`/api/schedules/${id}`, {
         method: 'DELETE',
         credentials: 'include',
       });
@@ -1650,10 +1705,10 @@ const handleUpload = async () => {
           imageUrl: blog.imageUrl,
         })
       : undefined;
-    const response = await fetch('/api/blogs/upload', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
+	    const response = await apiFetch('/api/blogs/upload', {
+	      method: 'POST',
+	      headers: { 'Content-Type': 'application/json' },
+	      credentials: 'include',
       body: JSON.stringify({
         topic,
         content: contentWithSources,
@@ -1661,30 +1716,45 @@ const handleUpload = async () => {
         imageUrl: blog.imageUrl,
         category: catResult.categories.join(', '), // Normalized string for your DB
         sources,
-        ...(facebookPost ? { facebookPost } : {}),
-      }),
-    });
-    if (response.ok) {
-      if (facebookPost && includeFacebookOnUpload) {
-        try {
-          await uploadFacebookPost(facebookPost);
-        } catch (error) {
-          console.error('Facebook upload failed:', error);
-        }
-      }
-      setUploadSuccess(true);
-      setShowCategoryModal(false);
-      setCategory('');
-      setCategoryError('');
-      setView('generator');
-      setStep('idle');
-      setBlog(null);
-      setTimeout(() => setUploadSuccess(false), 3000);
-    }
-  } catch (error) {
-    console.error("Upload failed:", error);
-  } finally {
-    setUploading(false);
+	        ...(facebookPost ? { facebookPost } : {}),
+	      }),
+	    });
+	    if (!response.ok) {
+	      const msg = await readApiError(response);
+	      const hint = response.status === 401 ? ' (Open /ai/login and sign in, then try again.)' : '';
+	      setCategoryError(`Upload failed (${response.status}): ${msg}${hint}`);
+	      return;
+	    }
+
+	    if (facebookPost && includeFacebookOnUpload) {
+	      try {
+	        let uploadedId: number | undefined;
+	        try {
+	          const data = await response.json();
+	          if (data && typeof data === 'object' && 'id' in data && typeof (data as any).id === 'number') {
+	            uploadedId = (data as any).id;
+	          }
+	        } catch {
+	          // ignore; we can still upload to Facebook with a base link
+	        }
+	        const link = buildPublicBlogLink(uploadedId);
+	        await uploadFacebookPost(withFacebookLink(facebookPost, link));
+	      } catch (error) {
+	        console.error('Facebook upload failed:', error);
+	      }
+	    }
+	    setUploadSuccess(true);
+	    setShowCategoryModal(false);
+	    setCategory('');
+	    setCategoryError('');
+	    setView('generator');
+	    setStep('idle');
+	    setBlog(null);
+	    setTimeout(() => setUploadSuccess(false), 3000);
+	  } catch (error) {
+	    console.error("Upload failed:", error);
+	  } finally {
+	    setUploading(false);
   }
 };
 
@@ -1715,10 +1785,10 @@ const handleUpload = async () => {
     setManualCategoryError('');
     setManualUploading(true);
     try {
-      const response = await fetch('/api/blogs/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+	      const response = await apiFetch('/api/blogs/upload', {
+	        method: 'POST',
+	        headers: { 'Content-Type': 'application/json' },
+	        credentials: 'include',
         body: JSON.stringify({
           topic: trimmedTopic,
           content: contentWithSources,
@@ -1726,26 +1796,49 @@ const handleUpload = async () => {
           imageUrl: manualImageUrl.trim() || undefined,
           category: catResult.categories.join(', '),
           sources,
-          ...(facebookPost ? { facebookPost } : {}),
-        }),
-      });
+	          ...(facebookPost ? { facebookPost } : {}),
+	        }),
+	      });
 
-      if (response.ok) {
-        setManualUploadSuccess(true);
-        setView('generator');
-        setStep('idle');
-        setManualSources('');
-        setManualFacebookText('');
-        setManualFacebookLink('');
-        setManualFacebookHashtags('');
-        setManualFacebookImageUrl('');
-        setTimeout(() => setManualUploadSuccess(false), 3000);
-      }
-    } catch (error) {
-      console.error('Manual upload failed:', error);
-    } finally {
-      setManualUploading(false);
-    }
+	      if (!response.ok) {
+	        const msg = await readApiError(response);
+	        const hint = response.status === 401 ? ' (Open /ai/login and sign in, then try again.)' : '';
+	        setManualCategoryError(`Upload failed (${response.status}): ${msg}${hint}`);
+	        return;
+	      }
+
+	      if (facebookPost && includeFacebookOnUpload) {
+	        try {
+	          let uploadedId: number | undefined;
+	          try {
+	            const data = await response.json();
+	            if (data && typeof data === 'object' && 'id' in data && typeof (data as any).id === 'number') {
+	              uploadedId = (data as any).id;
+	            }
+	          } catch {
+	            // ignore; we can still upload to Facebook with a base link
+	          }
+	          const link = buildPublicBlogLink(uploadedId);
+	          await uploadFacebookPost(withFacebookLink(facebookPost, link));
+	        } catch (error) {
+	          console.error('Facebook upload failed:', error);
+	        }
+	      }
+
+	      setManualUploadSuccess(true);
+	      setView('generator');
+	      setStep('idle');
+	      setManualSources('');
+	      setManualFacebookText('');
+	      setManualFacebookLink('');
+	      setManualFacebookHashtags('');
+	      setManualFacebookImageUrl('');
+	      setTimeout(() => setManualUploadSuccess(false), 3000);
+	    } catch (error) {
+	      console.error('Manual upload failed:', error);
+	    } finally {
+	      setManualUploading(false);
+	    }
   };
 
   const handleManualImageFile = (file?: File) => {
@@ -1775,7 +1868,7 @@ const handleUpload = async () => {
     if (!confirmDelete) return;
     
     try {
-      const response = await fetch(`/api/blogs/${id}`, {
+      const response = await apiFetch(`/api/blogs/${id}`, {
         method: 'DELETE',
         credentials: 'include',
       });
@@ -1805,7 +1898,7 @@ const handleUpload = async () => {
   const openBlogDetails = async (id: number) => {
     try {
       setIsNavigating(true);
-      const res = await fetch(`/api/blogs/${id}`);
+      const res = await apiFetch(`/api/blogs/${id}`);
       if (!res.ok) throw new Error('Failed to load blog');
       const full = await res.json();
       const seo = full?.seo_data ? JSON.parse(full.seo_data) : { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
@@ -1864,7 +1957,7 @@ const handleUpload = async () => {
         seo: blog.seo,
         imageUrl: blog.imageUrl,
       });
-      const response = await fetch(`/api/blogs/${selectedBlogId}`, {
+      const response = await apiFetch(`/api/blogs/${selectedBlogId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1960,7 +2053,7 @@ const handleUpload = async () => {
       const sources = normalizeSources(blog.sources || []);
       const contentWithSources = appendSourceCitation(blog.content, sources);
       if (selectedBlogId !== null) {
-        await fetch(`/api/blogs/${selectedBlogId}`, {
+        await apiFetch(`/api/blogs/${selectedBlogId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -1985,7 +2078,7 @@ const handleUpload = async () => {
           )
         );
       } else if (viewingScheduleId !== null) {
-        await fetch(`/api/schedules/${viewingScheduleId}`, {
+        await apiFetch(`/api/schedules/${viewingScheduleId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -3073,7 +3166,7 @@ const handleUpload = async () => {
                     type="text"
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
-                    placeholder="Enter a blog topic (e.g., The Future of Sustainable Living)"
+                    placeholder="Lets get creative"
                     className="w-full px-8 py-6 bg-white border border-black/10 rounded-3xl text-xl focus:outline-none focus:ring-4 focus:ring-[#E8391D]/10 focus:border-[#E8391D] transition-all shadow-xl shadow-black/5"
                     onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
                   />
@@ -4285,7 +4378,3 @@ const handleUpload = async () => {
     </div>
   );
 }
-
-
-
-
