@@ -819,12 +819,16 @@ app.post('/api/generate', async (req, res) => {
       if (imageUrl) {
         imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`, "blog");
       }
+      const slug = slugify(topic);
+      const link = buildBlogLink(req, slug);
       let normalizedFacebookPost = normalizeFacebookPostInput(facebookPost, null);
       if (normalizedFacebookPost) {
         normalizedFacebookPost = await storeFacebookPostImage(normalizedFacebookPost, topic || "post", "blog");
+        normalizedFacebookPost = applyFacebookLink(normalizedFacebookPost, link, imageUrl || null);
       }
       const id = await insertBlog({
         topic,
+        slug,
         content,
         seo_data: JSON.stringify(seoData),
         image_url: imageUrl,
@@ -832,25 +836,12 @@ app.post('/api/generate', async (req, res) => {
         sources_json: sources ? JSON.stringify(sources) : null,
         facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : null,
       });
-      if (normalizedFacebookPost) {
-        const link = buildBlogLink(req, id);
-        normalizedFacebookPost = applyFacebookLink(normalizedFacebookPost, link, imageUrl || null);
-        await updateBlogById(id, {
-          topic,
-          content,
-          seo_data: JSON.stringify(seoData),
-          image_url: imageUrl,
-          category: category,
-          sources_json: sources ? JSON.stringify(sources) : null,
-          facebook_post_json: JSON.stringify(normalizedFacebookPost),
-        });
-      }
       try {
         await generateSitemap();
       } catch (err) {
         console.warn('Failed to update sitemap after blog upload:', err);
       }
-      res.json({ success: true, id });
+      res.json({ success: true, id, slug });
     } catch (error) {
       console.error("Upload error:", error);
       res.status(500).json({ error: "Failed to upload blog" });
@@ -1222,6 +1213,7 @@ app.post('/api/generate', async (req, res) => {
         };
         const compactRows = sliced.map((b: any) => ({
           id: b.id,
+          slug: b.slug,
           topic: b.topic,
           content: toExcerpt(b.content, 80),
           seo_data: b.seo_data,

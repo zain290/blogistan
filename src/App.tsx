@@ -152,9 +152,10 @@ export default function App() {
     return 'http://localhost:3000';
   };
 
-  const buildPublicBlogLink = (id?: number) => {
+  const buildPublicBlogLink = (id?: number, slug?: string) => {
     const base = getPublicBaseUrl();
-    return id ? `${base}/blog_website/post/${id}` : `${base}/blog_website`;
+    const identifier = slug || id;
+    return identifier ? `${base}/blog_website/post/${identifier}` : `${base}/blog_website`;
   };
 
   const withFacebookLink = (post: FacebookPost, link: string): FacebookPost => {
