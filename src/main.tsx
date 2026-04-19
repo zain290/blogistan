@@ -30,7 +30,7 @@ if (typeof window !== 'undefined') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {window.location.pathname.startsWith('/ai') ? (
+    {window.location.pathname === '/ai' || window.location.pathname.startsWith('/ai/') ? (
       <App />
     ) : (
       <AppThemeProvider>
