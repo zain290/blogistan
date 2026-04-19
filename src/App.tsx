@@ -1444,13 +1444,6 @@ export default function App() {
           ...(facebookPost ? { facebookPost } : {}),
         }),
       });
-      if (facebookPost && includeFacebookOnSchedule) {
-        try {
-          await scheduleFacebookPost(facebookPost, toMysqlLocalDateTime(scheduleTime));
-        } catch (error) {
-          console.error('Facebook schedule failed:', error);
-        }
-      }
       await fetchScheduledBlogs();
     } catch (error) {
       console.error('Schedule create failed:', error);

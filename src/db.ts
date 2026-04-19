@@ -761,6 +761,7 @@ export async function publishDueSchedules(
       "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND scheduled_for <= NOW() ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as ScheduleRow[];
+    const publishedEntries: ScheduleRow[] = [];
     for (const entry of due) {
       let mappedImageUrl = entry.image_url || null;
       let mappedFacebookPost = entry.facebook_post_json || null;
@@ -788,6 +789,12 @@ export async function publishDueSchedules(
         'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [entry.id ?? null, entry.topic, slug, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, mappedFacebookPost || null, entry.likes ?? 0]
       );
+      
+      const publishedEntry = { ...entry, image_url: mappedImageUrl, facebook_post_json: mappedFacebookPost };
+      // Assign the new blog ID for reference
+      (publishedEntry as any).new_blog_id = result.insertId;
+      publishedEntries.push(publishedEntry);
+
       if (blogsCache && blogByIdCache) {
         const insertedId = Number(result.insertId);
         const [rowsAfter] = await conn.execute<mysql.RowDataPacket[]>('SELECT * FROM blogs WHERE id = ?', [insertedId]);
@@ -804,7 +811,7 @@ export async function publishDueSchedules(
       await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [scheduleId]);
     }
     await conn.commit();
-    return due.length;
+    return publishedEntries;
   } catch (err) {
     await conn.rollback();
     throw err;

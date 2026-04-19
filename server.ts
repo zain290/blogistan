@@ -356,8 +356,30 @@ async function startServer() {
   setInterval(async () => {
     try {
       const published = await publishDueSchedules(mapScheduleEntryImage);
-      if (published > 0) {
-        console.log(`Published ${published} scheduled blog(s).`);
+      if (published.length > 0) {
+        console.log(`Published ${published.length} scheduled blog(s).`);
+        
+        // Post associated Facebook posts for the published blogs
+        for (const entry of published) {
+          if (entry.facebook_post_json) {
+            try {
+              const fbPost = JSON.parse(entry.facebook_post_json);
+              const baseUrl = getAppBaseUrlFromEnv();
+              // Update link to use the new blog's slug
+              const finalSlug = entry.slug || slugify(entry.topic);
+              const link = `${baseUrl}/post/${finalSlug}`;
+              
+              await postFacebookPage({
+                ...fbPost,
+                link: fbPost.link || link,
+              }, baseUrl);
+              console.log(`Automatically posted Facebook post for: ${entry.topic}`);
+            } catch (fbErr) {
+              console.error(`Failed to auto-post Facebook for ${entry.topic}:`, fbErr);
+            }
+          }
+        }
+
         try {
           await generateSitemap();
         } catch (err) {
