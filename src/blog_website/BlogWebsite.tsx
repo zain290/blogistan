@@ -18,12 +18,15 @@ function parsePath(): Route {
   let path = fullPath.startsWith(base) ? fullPath.substring(base.length) : fullPath;
   if (path.startsWith('/')) path = path.substring(1);
 
-  // 2. Robust Post ID extraction
+  // 2. Robust Post ID or Slug extraction
   if (path.startsWith('post/')) {
     const segments = path.split('/');
-    const id = parseInt(segments[1], 10); // Use parseInt for safety
-    if (!isNaN(id)) {
+    const idOrSlug = segments[1];
+    const id = parseInt(idOrSlug, 10);
+    if (!isNaN(id) && id.toString() === idOrSlug) {
       return { name: 'post', id };
+    } else if (idOrSlug) {
+      return { name: 'post', slug: idOrSlug };
     }
   }
 
@@ -63,7 +66,11 @@ function navigateTo(route: Route) {
       url = `${base}/all${query}`;
       break;
     }
-    case 'post': url = `${base}/post/${route.id}`; break;
+    case 'post': {
+      const identifier = route.slug || route.id;
+      url = `${base}/post/${identifier}`;
+      break;
+    }
     default: url = `${base}/`;
   }
 
@@ -86,12 +93,14 @@ export default function BlogWebsite() {
   }, []);
 
   const renderPage = () => {
-    // Add a key to force re-mounting and trigger animations when ID changes
+    // Add a key to force re-mounting and trigger animations when ID or Slug changes
     switch (route.name) {
       case 'post':
-        return <PostPage key={`post-${route.id}`} postId={route.id} onPostClick={(id) => navigateTo({ name: 'post', id })} />;
+        const postKey = route.slug ? `post-slug-${route.slug}` : `post-id-${route.id}`;
+        const postIdOrSlug = route.slug || route.id;
+        return <PostPage key={postKey} postId={postIdOrSlug as any} onPostClick={(id, slug) => navigateTo({ name: 'post', id, slug })} />;
       case 'all':
-        return <AllPostsPage initialCategory={route.category} onPostClick={(id) => navigateTo({ name: 'post', id })} />;
+        return <AllPostsPage initialCategory={route.category} onPostClick={(id, slug) => navigateTo({ name: 'post', id, slug })} />;
       case 'about':
         return <AboutPage />;
       case 'contact':
@@ -105,7 +114,7 @@ export default function BlogWebsite() {
       default:
         return (
           <HomePage 
-            onPostClick={(id) => navigateTo({ name: 'post', id })} 
+            onPostClick={(id, slug) => navigateTo({ name: 'post', id, slug })} 
             onViewAll={() => navigateTo({ name: 'all' })}
             onCategorySelect={(category) => navigateTo({ name: 'all', category })} 
           />

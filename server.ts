@@ -28,7 +28,7 @@ import { generateSitemap } from './src/services/sitemap';
  * We use MySQL for the database.
  * This stores our generated blogs so they persist across sessions.
  */
-import { insertBlog, getAllBlogs, getBlogById, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, insertCrawlerSet, getCrawlerSets, deleteCrawlerSet, insertFacebookPost, getFacebookPosts, insertFacebookSchedule, getFacebookSchedules, updateFacebookScheduleById, deleteFacebookScheduleById, publishDueFacebookSchedules, purgePublishedSchedules, purgePublishedFacebookSchedules, DB_PATH } from './src/db';
+import { insertBlog, getAllBlogs, getBlogById, getBlogBySlug, deleteBlogById, updateBlogById, warmBlogCache, insertSchedule, getAllSchedules, getBlogsAdminPage, getSchedulesAdminPage, getScheduleById, updateScheduleById, deleteScheduleById, publishDueSchedules, incrementBlogLikes, insertFeedback, getAllFeedback, insertCrawlerSet, getCrawlerSets, deleteCrawlerSet, insertFacebookPost, getFacebookPosts, insertFacebookSchedule, getFacebookSchedules, updateFacebookScheduleById, deleteFacebookScheduleById, publishDueFacebookSchedules, purgePublishedSchedules, purgePublishedFacebookSchedules, slugify, DB_PATH } from './src/db';
 console.log('Using MySQL DB at:', DB_PATH);
 
 process.on('unhandledRejection', (reason) => {
@@ -85,9 +85,9 @@ function buildBaseUrl(req: any) {
   return `${proto}://${host}`;
 }
 
-function buildBlogLink(req: any, id?: number) {
+function buildBlogLink(req: any, idOrSlug?: number | string) {
   const base = buildBaseUrl(req);
-  return id ? `${base}/blog_website/post/${id}` : `${base}/blog_website`;
+  return idOrSlug ? `${base}/blog_website/post/${idOrSlug}` : `${base}/blog_website`;
 }
 
 function normalizeFacebookPostInput(raw: any, fallback?: FacebookPost | null): FacebookPost | null {
@@ -634,8 +634,9 @@ app.post('/api/generate', async (req, res) => {
   }
 
   let facebookPost: FacebookPost | null = null;
+  const slug = slugify(topic);
   try {
-    const link = buildBlogLink(req);
+    const link = buildBlogLink(req, slug);
     if (canUseAI) {
       facebookPost = await generateFacebookPost(topic, content, link, imageUrl);
     } else {
@@ -645,7 +646,7 @@ app.post('/api/generate', async (req, res) => {
     console.warn("Facebook post generation failed; skipping:", err);
   }
 
-  return res.json({ ...content, imageUrl, facebookPost });
+  return res.json({ ...content, imageUrl, facebookPost, slug });
 });
 
   /**
@@ -1242,9 +1243,15 @@ app.post('/api/generate', async (req, res) => {
   // API: GET SINGLE BLOG
   app.get('/api/blogs/:id', async (req, res) => {
     try {
-      const id = Number(req.params.id);
-      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-      const blog = await getBlogById(id);
+      const idOrSlug = req.params.id;
+      const idNum = Number(idOrSlug);
+      let blog;
+      if (!Number.isNaN(idNum)) {
+        blog = await getBlogById(idNum);
+      } else {
+        blog = await getBlogBySlug(idOrSlug);
+      }
+      
       if (!blog) return res.status(404).json({ error: 'Not found' });
       res.json(blog);
     } catch (error) {
@@ -1256,11 +1263,18 @@ app.post('/api/generate', async (req, res) => {
   // API: GET BLOG + RELATED BUNDLE (single call for PostPage)
   app.get('/api/blogs/:id/bundle', async (req, res) => {
     try {
-      const id = Number(req.params.id);
-      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+      const idOrSlug = req.params.id;
+      const idNum = Number(idOrSlug);
       await publishDueSchedules(mapScheduleEntryImage);
       const blogs = await getAllBlogs();
-      const post = blogs.find((b: any) => Number(b.id) === id) || null;
+      
+      let post;
+      if (!Number.isNaN(idNum)) {
+        post = blogs.find((b: any) => Number(b.id) === idNum) || null;
+      } else {
+        post = blogs.find((b: any) => b.slug === idOrSlug) || null;
+      }
+
       if (!post) return res.status(404).json({ error: 'Not found' });
 
       const listMode = String(req.query.lists || '');
@@ -1272,6 +1286,7 @@ app.post('/api/generate', async (req, res) => {
       };
       const toCard = (b: any) => ({
         id: b.id,
+        slug: b.slug,
         topic: b.topic,
         category: b.category,
         image_url: b.image_url,
@@ -1281,12 +1296,12 @@ app.post('/api/generate', async (req, res) => {
       });
 
       const latest = blogs.slice(0, 3);
-      const readNext = blogs.filter((b: any) => Number(b.id) !== id).slice(0, 3);
+      const readNext = blogs.filter((b: any) => b.id !== post.id).slice(0, 3);
       const selectedCategories = post.category
         ? post.category.split(',').map((c: string) => c.trim().toUpperCase()).filter(Boolean)
         : [];
       const related = blogs
-        .filter((b: any) => Number(b.id) !== id)
+        .filter((b: any) => b.id !== post.id)
         .filter((b: any) => {
           if (!b.category) return false;
           const cats = b.category.split(',').map((c: string) => c.trim().toUpperCase()).filter(Boolean);
@@ -1351,14 +1366,15 @@ app.post('/api/generate', async (req, res) => {
     try {
       const id = Number(req.params.id);
       if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-      let { topic, content, seoData, imageUrl, category, sources, facebookPost } = req.body;
+      let { topic, content, seoData, imageUrl, category, sources, facebookPost, slug } = req.body;
       if (!topic || !content || !seoData) {
         return res.status(400).json({ error: 'Missing required fields' });
       }
       if (imageUrl) {
         imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`, "blog");
       }
-      const link = buildBlogLink(req, id);
+      const finalSlug = slug || slugify(topic);
+      const link = buildBlogLink(req, finalSlug);
       let normalizedFacebookPost = normalizeFacebookPostInput(facebookPost, null);
       if (normalizedFacebookPost) {
         normalizedFacebookPost = await storeFacebookPostImage(normalizedFacebookPost, topic || "post", "blog");
@@ -1366,6 +1382,7 @@ app.post('/api/generate', async (req, res) => {
       }
       const updated = await updateBlogById(id, {
         topic,
+        slug,
         content,
         seo_data: JSON.stringify(seoData),
         image_url: imageUrl,
@@ -1389,9 +1406,19 @@ app.post('/api/generate', async (req, res) => {
   // API: LIKE BLOG
   app.post('/api/blogs/:id/like', async (req, res) => {
     try {
-      const id = Number(req.params.id);
-      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-      const likes = await incrementBlogLikes(id, 1);
+      const idOrSlug = req.params.id;
+      const idNum = Number(idOrSlug);
+      let blogId: number | undefined;
+
+      if (!Number.isNaN(idNum)) {
+        blogId = idNum;
+      } else {
+        const blog = await getBlogBySlug(idOrSlug);
+        blogId = blog?.id;
+      }
+
+      if (blogId === undefined) return res.status(404).json({ error: 'Not found' });
+      const likes = await incrementBlogLikes(blogId, 1);
       if (likes === null) return res.status(404).json({ error: 'Not found' });
       return res.json({ success: true, likes });
     } catch (error) {
@@ -1403,9 +1430,19 @@ app.post('/api/generate', async (req, res) => {
   // API: UNLIKE BLOG
   app.post('/api/blogs/:id/unlike', async (req, res) => {
     try {
-      const id = Number(req.params.id);
-      if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-      const likes = await incrementBlogLikes(id, -1);
+      const idOrSlug = req.params.id;
+      const idNum = Number(idOrSlug);
+      let blogId: number | undefined;
+
+      if (!Number.isNaN(idNum)) {
+        blogId = idNum;
+      } else {
+        const blog = await getBlogBySlug(idOrSlug);
+        blogId = blog?.id;
+      }
+
+      if (blogId === undefined) return res.status(404).json({ error: 'Not found' });
+      const likes = await incrementBlogLikes(blogId, -1);
       if (likes === null) return res.status(404).json({ error: 'Not found' });
       return res.json({ success: true, likes });
     } catch (error) {

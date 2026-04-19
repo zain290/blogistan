@@ -5,7 +5,7 @@ import { FaLinkedinIn, FaFacebookF, FaMapMarkerAlt, FaEnvelope, FaPhoneAlt } fro
 
 export type Route =
   | { name: 'home' }
-  | { name: 'post'; id: number }
+  | { name: 'post'; id?: number; slug?: string }
   | { name: 'about' }
   | { name: 'all'; category?: string }
   | { name: 'contact' }
@@ -598,7 +598,7 @@ useEffect(() => {
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
             <FaMapMarkerAlt style={{ color: theme.primary, marginTop: 3, flexShrink: 0 }} />
             <p style={{ color: theme.text, fontSize: 16, fontWeight: 500, lineHeight: '1.6', margin: 0, fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
-              Virtual World  <br />46000, Pakistan
+              Virtual World  <br /> Pakistan
             </p>
           </div>
           <a href="mailto:i_blogistanpak.com" style={{ color: theme.text, textDecoration: 'none', fontSize: 15, fontWeight: 500, fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif", display: 'flex', alignItems: 'center', gap: 10 }}>

@@ -30,8 +30,9 @@ export async function generateSitemap() {
 
     const postEntries = blogs.map(blog => {
       const lastmod = blog.created_at ? new Date(blog.created_at).toISOString().split('T')[0] : today;
+      const identifier = blog.slug || blog.id;
       return `  <url>
-    <loc>${BASE_URL}/post/${blog.id}</loc>
+    <loc>${BASE_URL}/post/${identifier}</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

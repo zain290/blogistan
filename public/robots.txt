@@ -3,8 +3,8 @@ Allow: /blog_website/
 Allow: /images/
 Allow: /public/
 Allow: /sitemap.xml
+Allow: /api/
 Disallow: /ai/
-Disallow: /api/
 
 Sitemap: https://blogistan.zemz.pro/sitemap.xml
 

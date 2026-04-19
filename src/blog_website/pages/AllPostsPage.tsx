@@ -9,6 +9,7 @@ import { IoHeart } from 'react-icons/io5';
 
 export type BlogRow = {
   id: number;
+  slug?: string;
   topic: string;
   content: string;
   seo_data: string;
@@ -25,7 +26,7 @@ type PreparedBlog = BlogRow & {
 
 export interface AllPostsPageProps {
   initialCategory?: string;
-  onPostClick?: (id: number) => void;
+  onPostClick?: (id: number, slug?: string) => void;
 }
 
 export default function AllPostsPage({ initialCategory, onPostClick }: AllPostsPageProps) {
@@ -425,7 +426,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                     <div
                       key={b.id}
                       style={{ cursor: 'pointer' }}
-                      onClick={() => onPostClick?.(b.id)}
+                      onClick={() => onPostClick?.(b.id, b.slug)}
                     >
                       <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 20, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 18 }}>
                         <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -507,7 +508,7 @@ const [blogs, setBlogs] = useState<BlogRow[]>([]);
                         key={b.id}
                         whileHover={{ y: -6 }}
                         style={{ cursor: 'pointer' }}
-                        onClick={() => onPostClick?.(b.id)}
+                        onClick={() => onPostClick?.(b.id, b.slug)}
                       >
                         <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 20, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 18 }}>
                           <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />

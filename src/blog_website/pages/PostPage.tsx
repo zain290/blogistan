@@ -10,6 +10,7 @@ import LottieLoader from '../components/LottieLoader';
 
 export type BlogRow = {
   id: number;
+  slug?: string;
   topic: string;
   content: string;
   seo_data: string;
@@ -22,8 +23,8 @@ export type BlogRow = {
 };
 
 export interface PostPageProps {
-  postId: number;
-  onPostClick?: (id: number) => void;
+  postId: number | string;
+  onPostClick?: (id: number, slug?: string) => void;
 }
 export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const { theme } = useContext(ThemeContext);
@@ -118,6 +119,13 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
           setReadNextBlogs(readNext);
           setPost(matchedPost || null);
           setLikeCount(matchedPost?.likes ?? 0);
+
+          // Redirect to slug-based URL if currently using numeric ID
+          if (matchedPost?.slug && !isNaN(Number(postId))) {
+            const base = '/blog_website';
+            const newUrl = `${base}/post/${matchedPost.slug}`;
+            window.history.replaceState({}, '', newUrl);
+          }
         }
       } catch (e) {
         console.error('Fetch error:', e);
@@ -607,7 +615,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                     key={featured[activeFeaturedIndex].id}
                     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                     transition={{ duration: 0.8 }}
-                    onClick={() => onPostClick && onPostClick(featured[activeFeaturedIndex].id)}
+                    onClick={() => onPostClick && onPostClick(featured[activeFeaturedIndex].id, featured[activeFeaturedIndex].slug)}
                     style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
                   >
                     <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(to top, ${theme.blackAlphaStrong}, transparent)`, zIndex: 1 }} />
@@ -655,7 +663,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                   key={article.id}
                   whileHover={{ y: -2 }}
                   style={{ display: 'flex', gap: isMobile ? 12 : 16, cursor: 'pointer' }}
-                  onClick={() => onPostClick && onPostClick(article.id)}
+                  onClick={() => onPostClick && onPostClick(article.id, article.slug)}
                 >
                   <div style={{ width: isMobile ? 56 : 70, height: isMobile ? 56 : 70, borderRadius: isMobile ? 8 : 12, overflow: 'hidden', flexShrink: 0 }}>
                     <img src={getImageSrc(article.image_url)} alt={article.topic} onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -689,7 +697,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
               <motion.div
                 key={blog.id}
                 whileHover={{ y: -5 }}
-                onClick={() => onPostClick && onPostClick(blog.id)}
+                onClick={() => onPostClick && onPostClick(blog.id, blog.slug)}
                 style={{ cursor: 'pointer' }}
               >
                 <div style={{ position: 'relative', aspectRatio: '16/10', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', marginBottom: isMobile ? 12 : 24 }}>

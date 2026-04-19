@@ -10,6 +10,7 @@ import LottieLoader from '../components/LottieLoader';
 
 export type BlogRow = {
   id: number;
+  slug?: string;
   topic: string;
   content: string;
   seo_data: string;
@@ -24,7 +25,7 @@ type PreparedBlog = BlogRow & {
 };
 
 export interface HomePageProps {
-  onPostClick: (id: number) => void;
+  onPostClick: (id: number, slug?: string) => void;
   onViewAll?: () => void;
   onCategorySelect?: (category: string) => void;
 }
@@ -301,7 +302,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                   <div 
                     key={b.id} 
                     style={{ cursor: 'pointer' }} 
-                    onClick={() => onPostClick(b.id)}
+                    onClick={() => onPostClick(b.id, b.slug)}
                   >
                     <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 20 }}>
                       <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -374,7 +375,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                       key={b.id} 
                       whileHover={{ y: -5 }} 
                       style={{ cursor: 'pointer' }} 
-                      onClick={() => onPostClick(b.id)}
+                      onClick={() => onPostClick(b.id, b.slug)}
                     >
                       <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 20 }}>
                         <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -492,7 +493,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.6, ease: "easeOut" }}
-                    onClick={() => onPostClick(latestPosts[activeFeaturedIndex].id)}
+                    onClick={() => onPostClick(latestPosts[activeFeaturedIndex].id, latestPosts[activeFeaturedIndex].slug)}
                     style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
                   >
                     <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(to top, ${latestOverlay}, transparent)`, zIndex: 1 }} />

@@ -20,6 +20,7 @@ type BlogRow = {
   id?: number;
   schedule_id?: number | null;
   topic: string;
+  slug?: string | null;
   content: string;
   seo_data: string;
   image_url?: string | null;
@@ -32,6 +33,7 @@ type BlogRow = {
 type ScheduleRow = {
   id?: number;
   topic: string;
+  slug?: string | null;
   content: string;
   seo_data: string;
   image_url?: string | null;
@@ -101,6 +103,18 @@ function getPool() {
   return pool;
 }
 
+export function slugify(text: string) {
+  return text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')     // Replace spaces with -
+    .replace(/[^\w-]+/g, '')  // Remove all non-word chars
+    .replace(/--+/g, '-')     // Replace multiple - with single -
+    .replace(/^-+/, '')       // Trim - from start of text
+    .replace(/-+$/, '');      // Trim - from end of text
+}
+
 async function initDatabase() {
   const pool = getPool();
   
@@ -111,6 +125,7 @@ async function initDatabase() {
       id INT AUTO_INCREMENT PRIMARY KEY,
       schedule_id INT NULL,
       topic TEXT NOT NULL,
+      slug VARCHAR(255) NULL,
       content TEXT NOT NULL,
       seo_data TEXT NOT NULL,
       image_url LONGTEXT,
@@ -118,7 +133,8 @@ async function initDatabase() {
       sources_json LONGTEXT,
       facebook_post_json LONGTEXT,
       likes INT NOT NULL DEFAULT 0,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_blog_slug (slug)
     )
   `);
 
@@ -126,6 +142,7 @@ async function initDatabase() {
     CREATE TABLE IF NOT EXISTS blog_schedules (
       id INT AUTO_INCREMENT PRIMARY KEY,
       topic TEXT NOT NULL,
+      slug VARCHAR(255) NULL,
       content TEXT NOT NULL,
       seo_data TEXT NOT NULL,
       image_url LONGTEXT,
@@ -135,9 +152,54 @@ async function initDatabase() {
       likes INT NOT NULL DEFAULT 0,
       scheduled_for DATETIME NOT NULL,
       status ENUM('scheduled','published','canceled') NOT NULL DEFAULT 'scheduled',
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_schedule_slug (slug)
     )
   `);
+
+  try {
+    await pool.execute(`ALTER TABLE blogs ADD COLUMN slug VARCHAR(255) NULL`);
+    await pool.execute(`CREATE INDEX idx_blog_slug ON blogs(slug)`);
+    console.log('Added slug column and index to blogs');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME' && e.code !== 'ER_DUP_KEYNAME') {
+      console.log('Slug column update skipped for blogs:', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blog_schedules ADD COLUMN slug VARCHAR(255) NULL`);
+    await pool.execute(`CREATE INDEX idx_schedule_slug ON blog_schedules(slug)`);
+    console.log('Added slug column and index to blog_schedules');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME' && e.code !== 'ER_DUP_KEYNAME') {
+      console.log('Slug column update skipped for blog_schedules:', e.message);
+    }
+  }
+
+  // Migration: Populate slugs for existing blogs if they are null
+  try {
+    const [rows] = await pool.execute<mysql.RowDataPacket[]>('SELECT id, topic FROM blogs WHERE slug IS NULL');
+    for (const row of rows) {
+      const slug = slugify(row.topic);
+      await pool.execute('UPDATE blogs SET slug = ? WHERE id = ?', [slug, row.id]);
+    }
+    if (rows.length > 0) console.log(`Populated slugs for ${rows.length} existing blogs`);
+  } catch (e: any) {
+    console.warn('Failed to populate missing slugs for blogs:', e.message);
+  }
+
+  // Migration: Populate slugs for existing schedules if they are null
+  try {
+    const [rows] = await pool.execute<mysql.RowDataPacket[]>('SELECT id, topic FROM blog_schedules WHERE slug IS NULL');
+    for (const row of rows) {
+      const slug = slugify(row.topic);
+      await pool.execute('UPDATE blog_schedules SET slug = ? WHERE id = ?', [slug, row.id]);
+    }
+    if (rows.length > 0) console.log(`Populated slugs for ${rows.length} existing schedules`);
+  } catch (e: any) {
+    console.warn('Failed to populate missing slugs for blog_schedules:', e.message);
+  }
 
   await pool.execute(`
     CREATE TABLE IF NOT EXISTS feedback_messages (
@@ -318,7 +380,7 @@ export async function getBlogsAdminPage(limit: number, offset: number = 0) {
   const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 200));
   const safeOffset = Math.max(0, Math.trunc(offset));
   const [rows] = await pool.execute<mysql.RowDataPacket[]>(
-    `SELECT id, topic, category, image_url, created_at, likes, facebook_post_json
+    `SELECT id, slug, topic, category, image_url, created_at, likes, facebook_post_json
      FROM blogs
      ORDER BY created_at DESC
      LIMIT ${safeLimit} OFFSET ${safeOffset}`
@@ -333,11 +395,20 @@ export async function getBlogById(id: number) {
   return null;
 }
 
+export async function getBlogBySlug(slug: string) {
+  await hydrateCacheFromDatabase();
+  if (blogsCache) {
+    return blogsCache.find(b => b.slug === slug) || null;
+  }
+  return null;
+}
+
 export async function insertBlog(row: BlogRow) {
   const pool = getPool();
+  const slug = row.slug || slugify(row.topic);
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'INSERT INTO blogs (topic, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0]
+    'INSERT INTO blogs (topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0]
   );
   
   const insertedId = Number(result.insertId);
@@ -369,9 +440,10 @@ export async function deleteBlogById(id: number) {
 
 export async function updateBlogById(id: number, row: BlogRow) {
   const pool = getPool();
+  const slug = row.slug || slugify(row.topic);
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'UPDATE blogs SET topic = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, facebook_post_json = ?, likes = COALESCE(?, likes) WHERE id = ?',
-    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? null, id]
+    'UPDATE blogs SET topic = ?, slug = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, facebook_post_json = ?, likes = COALESCE(?, likes) WHERE id = ?',
+    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? null, id]
   );
 
   if (blogsCache && blogByIdCache) {
@@ -388,9 +460,10 @@ export async function updateBlogById(id: number, row: BlogRow) {
 
 export async function insertSchedule(row: ScheduleRow) {
   const pool = getPool();
+  const slug = row.slug || slugify(row.topic);
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'INSERT INTO blog_schedules (topic, content, seo_data, image_url, category, sources_json, facebook_post_json, likes, scheduled_for, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [row.topic, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0, row.scheduled_for, row.status || 'scheduled']
+    'INSERT INTO blog_schedules (topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes, scheduled_for, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0, row.scheduled_for, row.status || 'scheduled']
   );
   return Number(result.insertId);
 }
@@ -619,7 +692,7 @@ export async function getSchedulesAdminPage(limit: number, offset: number = 0) {
   const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 200));
   const safeOffset = Math.max(0, Math.trunc(offset));
   const [rows] = await pool.execute<mysql.RowDataPacket[]>(
-    `SELECT id, topic, category, scheduled_for, status, created_at
+    `SELECT id, slug, topic, category, scheduled_for, status, created_at
      FROM blog_schedules
      WHERE status IN ('scheduled','published')
      ORDER BY scheduled_for DESC
@@ -648,6 +721,11 @@ export async function updateScheduleById(id: number, row: Partial<ScheduleRow>) 
     values.push(value);
   };
   add('topic', row.topic);
+  if (row.topic) {
+    add('slug', row.slug || slugify(row.topic));
+  } else if (row.slug) {
+    add('slug', row.slug);
+  }
   add('content', row.content);
   add('seo_data', row.seo_data);
   add('image_url', row.image_url);
@@ -686,6 +764,7 @@ export async function publishDueSchedules(
     for (const entry of due) {
       let mappedImageUrl = entry.image_url || null;
       let mappedFacebookPost = entry.facebook_post_json || null;
+      const slug = entry.slug || slugify(entry.topic);
       if (mapImageUrl) {
         try {
           mappedImageUrl = await mapImageUrl(entry);
@@ -706,8 +785,8 @@ export async function publishDueSchedules(
         }
       }
       const [result] = await conn.execute<mysql.ResultSetHeader>(
-        'INSERT INTO blogs (schedule_id, topic, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [entry.id ?? null, entry.topic, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, mappedFacebookPost || null, entry.likes ?? 0]
+        'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [entry.id ?? null, entry.topic, slug, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, mappedFacebookPost || null, entry.likes ?? 0]
       );
       if (blogsCache && blogByIdCache) {
         const insertedId = Number(result.insertId);
