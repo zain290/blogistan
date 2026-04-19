@@ -10,12 +10,8 @@ import DisclaimerPage from './pages/DisclaimerPage';
 import FeedbackPage from './pages/FeedbackPage';
 
 function parsePath(): Route {
-  // 1. Get the path after /blog_website/
-  const base = '/blog_website';
   const fullPath = window.location.pathname;
-  
-  // Remove base path and ensure we don't have double slashes
-  let path = fullPath.startsWith(base) ? fullPath.substring(base.length) : fullPath;
+  let path = fullPath;
   if (path.startsWith('/')) path = path.substring(1);
 
   // 2. Robust Post ID or Slug extraction
@@ -52,26 +48,25 @@ function parsePath(): Route {
 }
 
 function navigateTo(route: Route) {
-  const base = '/blog_website';
-  let url = base + '/';
+  let url = '/';
 
   switch (route.name) {
-    case 'about': url = `${base}/about`; break;
-    case 'contact': url = `${base}/contact`; break;
-    case 'privacy': url = `${base}/privacy`; break;
-    case 'disclaimer': url = `${base}/disclaimer`; break;
-    case 'feedback': url = `${base}/feedback`; break;
+    case 'about': url = '/about'; break;
+    case 'contact': url = '/contact'; break;
+    case 'privacy': url = '/privacy'; break;
+    case 'disclaimer': url = '/disclaimer'; break;
+    case 'feedback': url = '/feedback'; break;
     case 'all': {
       const query = route.category ? `?category=${encodeURIComponent(route.category.toLowerCase())}` : '';
-      url = `${base}/all${query}`;
+      url = `/all${query}`;
       break;
     }
     case 'post': {
       const identifier = route.slug || route.id;
-      url = `${base}/post/${identifier}`;
+      url = `/post/${identifier}`;
       break;
     }
-    default: url = `${base}/`;
+    default: url = `/`;
   }
 
   history.pushState({}, '', url);

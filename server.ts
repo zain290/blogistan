@@ -87,7 +87,7 @@ function buildBaseUrl(req: any) {
 
 function buildBlogLink(req: any, idOrSlug?: number | string) {
   const base = buildBaseUrl(req);
-  return idOrSlug ? `${base}/blog_website/post/${idOrSlug}` : `${base}/blog_website`;
+  return idOrSlug ? `${base}/post/${idOrSlug}` : base;
 }
 
 function normalizeFacebookPostInput(raw: any, fallback?: FacebookPost | null): FacebookPost | null {
@@ -578,8 +578,8 @@ app.use('/ai', (req, res, next) => {
     return res.redirect('/blog_website' + rest);
   });
 
-  // Redirect root to public blog section for simplicity
-  app.get('/', (req, res) => res.redirect('/blog_website'));
+  // Root serves blog home
+  app.get('/', (req, res) => res.sendFile(path.join(distPath || process.cwd(), 'index.html')));
 
   /**
    * API: GENERATE BLOG (server-side)
@@ -1470,15 +1470,13 @@ app.post('/api/generate', async (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
 
-    // Public blog UI at /blog_website*
-    app.get(/^\/blog_website(\/.*)?$/, (req, res) => {
+    // Public blog at root paths (/, /post/*, /about, /all*)
+    app.get(/^\/(post|about|all|contact|privacy|disclaimer|feedback)(\/.*)?(\?.*)?$/, (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
 
-    // Fallback: redirect to public blog
-    app.get(/.*/, (req, res) => {
-      res.redirect('/blog_website');
-    });
+    // Fallback SPA
+    app.get('*', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
   }
 
   // Start the server on the specified port.

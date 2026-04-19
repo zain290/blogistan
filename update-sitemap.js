@@ -1,8 +1,8 @@
-const fs = require('fs').promises;
-const path = require('path');
-const { getAllBlogs } = await import('./src/db.js');
+import fs from 'fs/promises';
+import path from 'path';
+import { getAllBlogs } from './src/db.js';
 
-const BASE_URL = 'https://blogistan.zemz.pro/blog_website';
+const BASE_URL = 'https://blogistan.zemz.pro';
 const sitemapPath = path.join(process.cwd(), 'public', 'sitemap.xml');
 
 async function generateSitemap() {

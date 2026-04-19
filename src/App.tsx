@@ -155,7 +155,7 @@ export default function App() {
   const buildPublicBlogLink = (id?: number, slug?: string) => {
     const base = getPublicBaseUrl();
     const identifier = slug || id;
-    return identifier ? `${base}/blog_website/post/${identifier}` : `${base}/blog_website`;
+    return identifier ? `${base}/post/${identifier}` : base;
   };
 
   const withFacebookLink = (post: FacebookPost, link: string): FacebookPost => {
