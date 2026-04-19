@@ -572,21 +572,16 @@ app.use('/ai', (req, res, next) => {
   console.log(`Uploads directory ready at: ${UPLOADS_ROOT}`);
   app.use(UPLOADS_PUBLIC_PREFIX, express.static(UPLOADS_ROOT, { maxAge: "7d", fallthrough: false }));
 
-  // Also accept the camelCase path `/blogWebsite` and redirect it to root (public)
+  // Serve legacy /blogWebsite and /blog_website paths with redirects to root.
   app.get(/^\/blogWebsite(\/.*)?$/, (req, res) => {
     const rest = req.path.replace(/^\/blogWebsite/, '');
     return res.redirect('/' + rest);
   });
   
-  // Redirect legacy /blog_website to root
   app.get(/^\/blog_website(\/.*)?$/, (req, res) => {
     const rest = req.path.replace(/^\/blog_website/, '');
     return res.redirect('/' + rest);
   });
-
-  const distPath = path.resolve(process.cwd(), "dist");
-  // Root serves blog home
-  app.get('/', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
 
   /**
    * API: GENERATE BLOG (server-side)
@@ -1471,18 +1466,19 @@ app.post('/api/generate', async (req, res) => {
 
     // Serve admin UI at /ai* but require auth
     app.get(/^\/ai(\/.*)?$/, async (req, res) => {
-  if (!isAdminAuthed(req)) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
+      if (!isAdminAuthed(req)) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
 
-    // Public blog at root paths (/post/*, /about, /all*)
-    app.get(/^\/(post|about|all|contact|privacy|disclaimer|feedback)(\/.*)?(\?.*)?$/, (req, res) => {
+    // Public blog paths (root, /post/*, /about, /all*, etc.)
+    // We serve index.html and let the frontend router handle the rest.
+    app.get(/^\/(post|about|all|contact|privacy|disclaimer|feedback)?(\/.*)?(\?.*)?$/, (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
 
-    // Fallback SPA
+    // Fallback for any other unmatched routes
     app.get('*', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
   }
 
