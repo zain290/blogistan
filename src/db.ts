@@ -646,7 +646,7 @@ export async function publishDueFacebookSchedules(
   try {
     await conn.beginTransaction();
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(
-      "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND scheduled_for <= CONVERT_TZ(NOW(), @@session.time_zone, '+05:00') ORDER BY scheduled_for ASC FOR UPDATE"
+      "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND scheduled_for <= NOW() ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as FacebookScheduleRow[];
     for (const entry of due) {
@@ -758,7 +758,7 @@ export async function publishDueSchedules(
   try {
     await conn.beginTransaction();
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(
-      "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND scheduled_for <= CONVERT_TZ(NOW(), @@session.time_zone, '+05:00') ORDER BY scheduled_for ASC FOR UPDATE"
+      "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND scheduled_for <= NOW() ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as ScheduleRow[];
     for (const entry of due) {

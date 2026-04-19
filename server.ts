@@ -306,6 +306,10 @@ async function mapScheduleEntryImage(entry: any) {
 }
 
 async function storeImageFromBase64(input: string, label: string, kind: "blog" | "schedule") {
+  if (!input || typeof input !== "string") return input;
+  // If already a local upload URL, skip processing
+  if (input.startsWith(UPLOADS_PUBLIC_PREFIX)) return input;
+  
   const extracted = extractBase64Payload(input);
   if (!extracted) return input;
 
