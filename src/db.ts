@@ -780,33 +780,32 @@ export async function publishDueSchedules(
 
       try {
         // 1. Attempt the Insert
-      const [insertResult] = await conn.execute<mysql.ResultSetHeader>(
-        'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [entry.id, entry.topic, entry.slug || null, entry.content, entry.seo_data, entry.image_url || null, entry.category || null, entry.sources_json || null, entry.facebook_post_json || null]
-      );
-      
-      // Update cache after successful insert
-      if (blogsCache && blogByIdCache && insertResult.insertId) {
-        const [newRows] = await conn.execute<mysql.RowDataPacket[]>(
-          'SELECT * FROM blogs WHERE id = ?',
-          [insertResult.insertId]
+        const [insertResult] = await conn.execute<mysql.ResultSetHeader>(
+          'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [entry.id, entry.topic, entry.slug || null, entry.content, entry.seo_data, entry.image_url || null, entry.category || null, entry.sources_json || null, entry.facebook_post_json || null]
         );
-        if (newRows.length > 0) {
-          const newBlog = newRows[0] as BlogRow;
-          blogsCache.unshift(newBlog);
-          blogByIdCache.set(Number(newBlog.id), newBlog);
+        
+        // Update cache after successful insert
+        if (blogsCache && blogByIdCache && insertResult.insertId) {
+          const [newRows] = await conn.execute<mysql.RowDataPacket[]>(
+            'SELECT * FROM blogs WHERE id = LAST_INSERT_ID()'
+          );
+          if (newRows.length > 0) {
+            const newBlog = newRows[0] as BlogRow;
+            blogsCache.unshift(newBlog);
+            blogByIdCache.set(Number(newBlog.id), newBlog);
+          }
         }
+        
+        // 2. ONLY Delete if the Insert succeeded
+        await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [entry.id!]);
+        
+        publishedEntries++;
+        console.log(`[Scheduler] Successfully published and deleted ID ${entry.id}`);
+      } catch (insertErr) {
+        // If this hits, the item stays in blog_schedules so you can try again later
+        console.error(`[Scheduler] Failed to insert blog for schedule ID ${entry.id}. Item kept in queue. Error:`, insertErr);
       }
-      
-      // 2. ONLY Delete if the Insert succeeded
-      await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [entry.id!]);
-      
-      publishedEntries++;
-      console.log(`[Scheduler] Successfully published and deleted ID ${entry.id}`);
-    } catch (insertErr) {
-      // If this hits, the item stays in blog_schedules so you can try again later
-      console.error(`[Scheduler] Failed to insert blog for schedule ID ${entry.id}. Item kept in queue. Error:`, insertErr);
-    }
     }
 
     await conn.commit();
