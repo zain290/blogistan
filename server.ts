@@ -919,6 +919,8 @@ app.post('/api/generate', async (req, res) => {
         normalizedFacebookPost = await storeFacebookPostImage(normalizedFacebookPost, topic || "post", "schedule");
         normalizedFacebookPost = applyFacebookLink(normalizedFacebookPost, baseLink, imageUrl || null);
       }
+      // Convert local datetime-local to UTC for DB storage
+      const scheduledForUTC = new Date(scheduledFor).toISOString().slice(0, 19).replace('T', ' ');
       const id = await insertSchedule({
         topic,
         content,
@@ -927,7 +929,7 @@ app.post('/api/generate', async (req, res) => {
         category,
         sources_json: sources ? JSON.stringify(sources) : null,
         facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : null,
-        scheduled_for: scheduledFor,
+        scheduled_for: scheduledForUTC,
         status: 'scheduled',
       });
 
@@ -1008,19 +1010,6 @@ app.post('/api/generate', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required' });
     }
     try {
-      await publishDueFacebookSchedules(async (entry) => {
-        const baseUrl = getAppBaseUrlFromEnv();
-        await postFacebookPage(
-          {
-            text: entry.text,
-            hashtags: JSON.parse(entry.hashtags_json || '[]'),
-            link: entry.link || '',
-            imageUrl: entry.image_url || undefined,
-            pageName: entry.page_name || 'Blogistan',
-          },
-          baseUrl
-        );
-      });
       const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
       const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
       const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;
@@ -1087,11 +1076,6 @@ app.post('/api/generate', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required' });
     }
     try {
-      try {
-        await publishDueSchedules(mapScheduleEntryImage);
-      } catch (err) {
-        console.warn('publishDueSchedules failed during schedules list; continuing:', err);
-      }
       const rawLimit = req.query.limit ? Number(req.query.limit) : undefined;
       const rawOffset = req.query.offset ? Number(req.query.offset) : undefined;
       const limit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(rawLimit as number, 200)) : undefined;

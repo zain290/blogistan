@@ -14,7 +14,7 @@ const dbConfig = {
   connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
-  timezone: '+05:00',
+  timezone: 'Z', // Use UTC for consistent timezone handling
 };
 
 type BlogRow = {
@@ -639,8 +639,9 @@ export async function publishDueFacebookSchedules(
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    // Use UTC_TIMESTAMP() since we store all times in UTC
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(
-      "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND (scheduled_for <= NOW() OR scheduled_for <= UTC_TIMESTAMP()) ORDER BY scheduled_for ASC FOR UPDATE"
+      "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND scheduled_for <= UTC_TIMESTAMP() ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as FacebookScheduleRow[];
     
@@ -760,8 +761,9 @@ export async function publishDueSchedules(
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    // Use UTC_TIMESTAMP() since we store all times in UTC
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(
-      "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND (scheduled_for <= NOW() OR scheduled_for <= UTC_TIMESTAMP()) ORDER BY scheduled_for ASC FOR UPDATE"
+      "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND scheduled_for <= UTC_TIMESTAMP() ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as ScheduleRow[];
     let publishedEntries = 0;
@@ -778,20 +780,33 @@ export async function publishDueSchedules(
 
       try {
         // 1. Attempt the Insert
-        await conn.execute(
-          'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [entry.id, entry.topic, entry.slug || null, entry.content, entry.seo_data, entry.image_url || null, entry.category || null, entry.sources_json || null, entry.facebook_post_json || null]
+      const [insertResult] = await conn.execute<mysql.ResultSetHeader>(
+        'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [entry.id, entry.topic, entry.slug || null, entry.content, entry.seo_data, entry.image_url || null, entry.category || null, entry.sources_json || null, entry.facebook_post_json || null]
+      );
+      
+      // Update cache after successful insert
+      if (blogsCache && blogByIdCache && insertResult.insertId) {
+        const [newRows] = await conn.execute<mysql.RowDataPacket[]>(
+          'SELECT * FROM blogs WHERE id = ?',
+          [insertResult.insertId]
         );
-        
-        // 2. ONLY Delete if the Insert succeeded
-        await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [entry.id!]);
-        
-        publishedEntries++;
-        console.log(`[Scheduler] Successfully published and deleted ID ${entry.id}`);
-      } catch (insertErr) {
-        // If this hits, the item stays in blog_schedules so you can try again later
-        console.error(`[Scheduler] Failed to insert blog for schedule ID ${entry.id}. Item kept in queue. Error:`, insertErr);
+        if (newRows.length > 0) {
+          const newBlog = newRows[0] as BlogRow;
+          blogsCache.unshift(newBlog);
+          blogByIdCache.set(Number(newBlog.id), newBlog);
+        }
       }
+      
+      // 2. ONLY Delete if the Insert succeeded
+      await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [entry.id!]);
+      
+      publishedEntries++;
+      console.log(`[Scheduler] Successfully published and deleted ID ${entry.id}`);
+    } catch (insertErr) {
+      // If this hits, the item stays in blog_schedules so you can try again later
+      console.error(`[Scheduler] Failed to insert blog for schedule ID ${entry.id}. Item kept in queue. Error:`, insertErr);
+    }
     }
 
     await conn.commit();

@@ -834,9 +834,16 @@ export default function App() {
   const parseLocalDateTime = (value?: string | null) => {
     if (!value) return null;
     const normalized = value.includes('T') ? value : value.replace(' ', 'T');
+    // The stored time is in UTC, so we need to parse it as UTC
+    // Add 'Z' suffix to indicate UTC timezone to JavaScript Date
     const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
     if (match) {
       const [, y, m, d, hh, mm, ss] = match;
+      // Create Date from UTC string
+      const utcString = `${y}-${m}-${d}T${hh}:${mm}:${ss || '00'}Z`;
+      const date = new Date(utcString);
+      if (!Number.isNaN(date.getTime())) return date;
+      // Fallback to local time parsing if UTC parsing fails
       return new Date(
         Number(y),
         Number(m) - 1,
@@ -900,19 +907,48 @@ export default function App() {
 
   const toMysqlLocalDateTime = (localValue: string) => {
     if (!localValue) return localValue;
+    // The datetime-local input returns a value in the user's local timezone
+    // We need to convert this to UTC for consistent storage and comparison in MySQL
     const normalized = localValue.includes('T') ? localValue : localValue.replace(' ', 'T');
-    const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-    if (!match) return localValue;
-    const [, yyyy, mm, dd, hh, min] = match;
-    return `${yyyy}-${mm}-${dd} ${hh}:${min}:00`;
+    // Create a Date object from the local datetime string
+    const localDate = new Date(normalized);
+    if (Number.isNaN(localDate.getTime())) {
+      // Fallback: just format the string if Date parsing fails
+      const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+      if (!match) return localValue;
+      const [, yyyy, mm, dd, hh, min] = match;
+      return `${yyyy}-${mm}-${dd} ${hh}:${min}:00`;
+    }
+    // Convert to UTC components for MySQL storage
+    const utcYear = localDate.getUTCFullYear();
+    const utcMonth = String(localDate.getUTCMonth() + 1).padStart(2, '0');
+    const utcDay = String(localDate.getUTCDate()).padStart(2, '0');
+    const utcHours = String(localDate.getUTCHours()).padStart(2, '0');
+    const utcMinutes = String(localDate.getUTCMinutes()).padStart(2, '0');
+    const utcSeconds = '00';
+    return `${utcYear}-${utcMonth}-${utcDay} ${utcHours}:${utcMinutes}:${utcSeconds}`;
   };
 
   const toLocalInputValue = (value: string) => {
     if (!value) return value;
+    // The value from MySQL is stored in UTC format (YYYY-MM-DD HH:MM:SS)
+    // We need to convert it back to local time for the datetime-local input
     const normalized = value.includes('T') ? value : value.replace(' ', 'T');
-    const match = normalized.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
-    if (match) return match[1];
-    return normalized.slice(0, 16);
+    // Parse as UTC
+    const utcDate = new Date(normalized + 'Z'); // Add Z to indicate UTC
+    if (Number.isNaN(utcDate.getTime())) {
+      // Fallback: try without Z
+      const match = normalized.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
+      if (match) return match[1];
+      return normalized.slice(0, 16);
+    }
+    // Convert to local time components
+    const localYear = utcDate.getFullYear();
+    const localMonth = String(utcDate.getMonth() + 1).padStart(2, '0');
+    const localDay = String(utcDate.getDate()).padStart(2, '0');
+    const localHours = String(utcDate.getHours()).padStart(2, '0');
+    const localMinutes = String(utcDate.getMinutes()).padStart(2, '0');
+    return `${localYear}-${localMonth}-${localDay}T${localHours}:${localMinutes}`;
   };
 
   const emptySeo: SEOData = { trendingKeywords: [], relatedTopics: [], searchVolumeInsights: '' };
