@@ -642,25 +642,30 @@ export async function publishDueFacebookSchedules(
       "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND (scheduled_for <= NOW() OR scheduled_for <= UTC_TIMESTAMP()) ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as FacebookScheduleRow[];
+    
     if (due.length > 0) {
       console.log(`[FB Scheduler] Found ${due.length} due Facebook schedules.`);
     }
+    
     for (const entry of due) {
       console.log(`[FB Scheduler] Publishing Facebook post: "${entry.title}"`);
       if (onPublish) {
         try {
           await onPublish(entry);
         } catch (err) {
-          console.warn('Facebook schedule publish failed, leaving scheduled row:', err);
-          continue;
+          // Changed the warning message and removed `continue;`
+          console.warn('Facebook API publish failed, but moving row to main table anyway:', err);
         }
       }
+      
+      // These will now successfully execute even if the API throws an error
       await conn.execute(
         'INSERT INTO facebook_posts (title, text, hashtags_json, link, image_url, page_name) VALUES (?, ?, ?, ?, ?, ?)',
         [entry.title, entry.text, entry.hashtags_json, entry.link || null, entry.image_url || null, entry.page_name || null]
       );
       await conn.execute("DELETE FROM facebook_post_schedules WHERE id = ?", [entry.id!]);
     }
+    
     await conn.commit();
     return due.length;
   } catch (err) {
@@ -748,94 +753,50 @@ export async function deleteScheduleById(id: number) {
 }
 
 export async function publishDueSchedules(
-  mapImageUrl?: (entry: ScheduleRow) => Promise<string | null> | string | null
+  onProcessImage?: (entry: ScheduleRow) => Promise<string | null>
 ) {
   const pool = getPool();
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    // Using both local NOW() and UTC comparison to be safe across server configurations
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(
       "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND (scheduled_for <= NOW() OR scheduled_for <= UTC_TIMESTAMP()) ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as ScheduleRow[];
-    if (due.length > 0) {
-      console.log(`[Scheduler] Found ${due.length} due schedules to publish.`);
-    }
-    const publishedEntries: ScheduleRow[] = [];
+    let publishedEntries = 0;
+
     for (const entry of due) {
-      console.log(`[Scheduler] Processing: "${entry.topic}" (ID: ${entry.id})`);
-      let mappedImageUrl = entry.image_url || null;
-      let mappedFacebookPost = entry.facebook_post_json || null;
-      const slug = entry.slug || slugify(entry.topic);
-      
-      if (mapImageUrl) {
+      if (onProcessImage) {
         try {
-          mappedImageUrl = await mapImageUrl(entry);
-        } catch (err) {
-          console.warn('[Scheduler] Image mapping failed, using original:', err);
+          const newUrl = await onProcessImage(entry);
+          if (newUrl) entry.image_url = newUrl;
+        } catch (imgErr) {
+          console.error(`[Scheduler] Image processing failed for ID ${entry.id}:`, imgErr);
         }
       }
 
-      if (mappedFacebookPost) {
-        try {
-          const parsed = JSON.parse(mappedFacebookPost);
-          if (parsed && typeof parsed === 'object') {
-            parsed.imageUrl = mappedImageUrl || parsed.imageUrl;
-            mappedFacebookPost = JSON.stringify(parsed);
-            
-            // Also insert into facebook_posts table so it shows up in history
-            console.log(`[Scheduler] Inserting Facebook post record for "${entry.topic}"`);
-            await conn.execute(
-              'INSERT INTO facebook_posts (title, text, hashtags_json, link, image_url, page_name) VALUES (?, ?, ?, ?, ?, ?)',
-              [
-                entry.topic, 
-                parsed.text || '', 
-                JSON.stringify(parsed.hashtags || []), 
-                parsed.link || null, 
-                parsed.imageUrl || null, 
-                parsed.pageName || 'Blogistan'
-              ]
-            );
-          }
-        } catch (fbErr) {
-          console.error('[Scheduler] Failed to process/save Facebook post data:', fbErr);
-        }
+      try {
+        // 1. Attempt the Insert
+        await conn.execute(
+          'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [entry.id, entry.topic, entry.slug || null, entry.content, entry.seo_data, entry.image_url || null, entry.category || null, entry.sources_json || null, entry.facebook_post_json || null]
+        );
+        
+        // 2. ONLY Delete if the Insert succeeded
+        await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [entry.id!]);
+        
+        publishedEntries++;
+        console.log(`[Scheduler] Successfully published and deleted ID ${entry.id}`);
+      } catch (insertErr) {
+        // If this hits, the item stays in blog_schedules so you can try again later
+        console.error(`[Scheduler] Failed to insert blog for schedule ID ${entry.id}. Item kept in queue. Error:`, insertErr);
       }
-
-      console.log(`[Scheduler] Inserting blog record for "${entry.topic}"`);
-      const [result] = await conn.execute<mysql.ResultSetHeader>(
-        'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [entry.id ?? null, entry.topic, slug, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, mappedFacebookPost || null, entry.likes ?? 0]
-      );
-      
-      const publishedEntry = { ...entry, image_url: mappedImageUrl, facebook_post_json: mappedFacebookPost, slug };
-      (publishedEntry as any).new_blog_id = result.insertId;
-      publishedEntries.push(publishedEntry);
-
-      if (blogsCache && blogByIdCache) {
-        const insertedId = Number(result.insertId);
-        const [rowsAfter] = await conn.execute<mysql.RowDataPacket[]>('SELECT * FROM blogs WHERE id = ?', [insertedId]);
-        if (rowsAfter.length > 0) {
-          const insertedRow = rowsAfter[0] as BlogRow;
-          blogsCache.unshift(insertedRow);
-          blogByIdCache.set(insertedId, insertedRow);
-        }
-      }
-
-      const scheduleId = entry.id;
-      if (scheduleId === undefined) {
-        throw new Error('Scheduled entry missing id');
-      }
-      console.log(`[Scheduler] Deleting queue entry ${scheduleId}`);
-      await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [scheduleId]);
-      console.log(`[Scheduler] Successfully published "${entry.topic}"`);
     }
+
     await conn.commit();
     return publishedEntries;
   } catch (err) {
     await conn.rollback();
-    console.error('[Scheduler] CRITICAL ERROR during publish cycle:', err);
     throw err;
   } finally {
     conn.release();

@@ -355,39 +355,21 @@ async function startServer() {
   }
   setInterval(async () => {
     try {
+      // 1. Handle Blog Schedules
       const published = await publishDueSchedules(mapScheduleEntryImage);
       if (published.length > 0) {
-        console.log(`Published ${published.length} scheduled blog(s).`);
-        
-        // Post associated Facebook posts for the published blogs
-        for (const entry of published) {
-          if (entry.facebook_post_json) {
-            try {
-              const fbPost = JSON.parse(entry.facebook_post_json);
-              const baseUrl = getAppBaseUrlFromEnv();
-              // Update link to use the new blog's slug
-              const finalSlug = entry.slug || slugify(entry.topic);
-              const link = `${baseUrl}/post/${finalSlug}`;
-              
-              await postFacebookPage({
-                ...fbPost,
-                link: fbPost.link || link,
-              }, baseUrl);
-              console.log(`Automatically posted Facebook post for: ${entry.topic}`);
-            } catch (fbErr) {
-              console.error(`Failed to auto-post Facebook for ${entry.topic}:`, fbErr);
-            }
-          }
-        }
-
+        console.log(`[Scheduler] Moved ${published.length} blog(s) from queue to main table.`);
         try {
           await generateSitemap();
         } catch (err) {
-          console.warn('Failed to update sitemap after publishing schedules:', err);
+          console.warn('Failed to update sitemap after publishing:', err);
         }
       }
+
+      // 2. Handle Facebook Schedules independently
       const fbPublished = await publishDueFacebookSchedules(async (entry) => {
         const baseUrl = getAppBaseUrlFromEnv();
+        console.log(`[FB Scheduler] Posting to Facebook API: "${entry.title}"`);
         await postFacebookPage(
           {
             text: entry.text,
@@ -400,12 +382,14 @@ async function startServer() {
         );
       });
       if (fbPublished > 0) {
-        console.log(`Published ${fbPublished} scheduled Facebook post(s).`);
+        console.log(`[FB Scheduler] Published ${fbPublished} scheduled Facebook post(s).`);
       }
+
+      // 3. Clean up
       await purgePublishedSchedules();
       await purgePublishedFacebookSchedules();
     } catch (err) {
-      console.error('Failed to publish scheduled blogs:', err);
+      console.error('[Interval] Background publishing task failed:', err);
     }
   }, 30_000);
 
@@ -946,6 +930,22 @@ app.post('/api/generate', async (req, res) => {
         scheduled_for: scheduledFor,
         status: 'scheduled',
       });
+
+      // If Facebook post is requested, also create a record in the independent FB schedule table
+      if (normalizedFacebookPost) {
+        await insertFacebookSchedule({
+          title: topic,
+          text: normalizedFacebookPost.text,
+          hashtags_json: JSON.stringify(normalizedFacebookPost.hashtags || []),
+          link: normalizedFacebookPost.link || null,
+          image_url: normalizedFacebookPost.imageUrl || null,
+          page_name: normalizedFacebookPost.pageName || 'Blogistan',
+          scheduled_for: scheduledFor,
+          status: 'scheduled',
+        });
+        console.log(`[Scheduler] Created independent Facebook schedule for: "${topic}"`);
+      }
+
       return res.json({ success: true, id });
     } catch (error) {
       console.error('Schedule create error:', error);
