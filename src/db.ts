@@ -125,7 +125,7 @@ async function initDatabase() {
       id INT AUTO_INCREMENT PRIMARY KEY,
       schedule_id INT NULL,
       topic TEXT NOT NULL,
-      slug VARCHAR(255) NULL,
+      slug TEXT NULL,
       content TEXT NOT NULL,
       seo_data TEXT NOT NULL,
       image_url LONGTEXT,
@@ -133,16 +133,15 @@ async function initDatabase() {
       sources_json LONGTEXT,
       facebook_post_json LONGTEXT,
       likes INT NOT NULL DEFAULT 0,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_blog_slug (slug)
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
-  `);
+    \`);
 
-  await pool.execute(`
+    await pool.execute(\`
     CREATE TABLE IF NOT EXISTS blog_schedules (
       id INT AUTO_INCREMENT PRIMARY KEY,
       topic TEXT NOT NULL,
-      slug VARCHAR(255) NULL,
+      slug TEXT NULL,
       content TEXT NOT NULL,
       seo_data TEXT NOT NULL,
       image_url LONGTEXT,
@@ -158,23 +157,17 @@ async function initDatabase() {
   `);
 
   try {
-    await pool.execute(`ALTER TABLE blogs ADD COLUMN slug VARCHAR(255) NULL`);
-    await pool.execute(`CREATE INDEX idx_blog_slug ON blogs(slug)`);
-    console.log('Added slug column and index to blogs');
+    await pool.execute(`ALTER TABLE blogs MODIFY COLUMN slug TEXT NULL`);
+    console.log('Updated slug column to TEXT in blogs');
   } catch (e: any) {
-    if (e.code !== 'ER_DUP_FIELDNAME' && e.code !== 'ER_DUP_KEYNAME') {
-      console.log('Slug column update skipped for blogs:', e.message);
-    }
+    console.log('Slug column update skipped for blogs:', e.message);
   }
 
   try {
-    await pool.execute(`ALTER TABLE blog_schedules ADD COLUMN slug VARCHAR(255) NULL`);
-    await pool.execute(`CREATE INDEX idx_schedule_slug ON blog_schedules(slug)`);
-    console.log('Added slug column and index to blog_schedules');
+    await pool.execute(`ALTER TABLE blog_schedules MODIFY COLUMN slug TEXT NULL`);
+    console.log('Updated slug column to TEXT in blog_schedules');
   } catch (e: any) {
-    if (e.code !== 'ER_DUP_FIELDNAME' && e.code !== 'ER_DUP_KEYNAME') {
-      console.log('Slug column update skipped for blog_schedules:', e.message);
-    }
+    console.log('Slug column update skipped for blog_schedules:', e.message);
   }
 
   // Migration: Populate slugs for existing blogs if they are null
@@ -646,10 +639,14 @@ export async function publishDueFacebookSchedules(
   try {
     await conn.beginTransaction();
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(
-      "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND scheduled_for <= NOW() ORDER BY scheduled_for ASC FOR UPDATE"
+      "SELECT * FROM facebook_post_schedules WHERE status = 'scheduled' AND (scheduled_for <= NOW() OR scheduled_for <= UTC_TIMESTAMP()) ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as FacebookScheduleRow[];
+    if (due.length > 0) {
+      console.log(`[FB Scheduler] Found ${due.length} due Facebook schedules.`);
+    }
     for (const entry of due) {
+      console.log(`[FB Scheduler] Publishing Facebook post: "${entry.title}"`);
       if (onPublish) {
         try {
           await onPublish(entry);
@@ -757,41 +754,62 @@ export async function publishDueSchedules(
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    // Using both local NOW() and UTC comparison to be safe across server configurations
     const [rows] = await conn.execute<mysql.RowDataPacket[]>(
-      "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND scheduled_for <= NOW() ORDER BY scheduled_for ASC FOR UPDATE"
+      "SELECT * FROM blog_schedules WHERE status = 'scheduled' AND (scheduled_for <= NOW() OR scheduled_for <= UTC_TIMESTAMP()) ORDER BY scheduled_for ASC FOR UPDATE"
     );
     const due = rows as ScheduleRow[];
+    if (due.length > 0) {
+      console.log(`[Scheduler] Found ${due.length} due schedules to publish.`);
+    }
     const publishedEntries: ScheduleRow[] = [];
     for (const entry of due) {
+      console.log(`[Scheduler] Processing: "${entry.topic}" (ID: ${entry.id})`);
       let mappedImageUrl = entry.image_url || null;
       let mappedFacebookPost = entry.facebook_post_json || null;
       const slug = entry.slug || slugify(entry.topic);
+      
       if (mapImageUrl) {
         try {
           mappedImageUrl = await mapImageUrl(entry);
         } catch (err) {
-          console.warn('Schedule image mapping failed, using original image:', err);
-          mappedImageUrl = entry.image_url || null;
+          console.warn('[Scheduler] Image mapping failed, using original:', err);
         }
       }
+
       if (mappedFacebookPost) {
         try {
           const parsed = JSON.parse(mappedFacebookPost);
           if (parsed && typeof parsed === 'object') {
             parsed.imageUrl = mappedImageUrl || parsed.imageUrl;
             mappedFacebookPost = JSON.stringify(parsed);
+            
+            // Also insert into facebook_posts table so it shows up in history
+            console.log(`[Scheduler] Inserting Facebook post record for "${entry.topic}"`);
+            await conn.execute(
+              'INSERT INTO facebook_posts (title, text, hashtags_json, link, image_url, page_name) VALUES (?, ?, ?, ?, ?, ?)',
+              [
+                entry.topic, 
+                parsed.text || '', 
+                JSON.stringify(parsed.hashtags || []), 
+                parsed.link || null, 
+                parsed.imageUrl || null, 
+                parsed.pageName || 'Blogistan'
+              ]
+            );
           }
-        } catch {
-          mappedFacebookPost = entry.facebook_post_json || null;
+        } catch (fbErr) {
+          console.error('[Scheduler] Failed to process/save Facebook post data:', fbErr);
         }
       }
+
+      console.log(`[Scheduler] Inserting blog record for "${entry.topic}"`);
       const [result] = await conn.execute<mysql.ResultSetHeader>(
         'INSERT INTO blogs (schedule_id, topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [entry.id ?? null, entry.topic, slug, entry.content, entry.seo_data, mappedImageUrl, entry.category || null, entry.sources_json || null, mappedFacebookPost || null, entry.likes ?? 0]
       );
       
-      const publishedEntry = { ...entry, image_url: mappedImageUrl, facebook_post_json: mappedFacebookPost };
-      // Assign the new blog ID for reference
+      const publishedEntry = { ...entry, image_url: mappedImageUrl, facebook_post_json: mappedFacebookPost, slug };
       (publishedEntry as any).new_blog_id = result.insertId;
       publishedEntries.push(publishedEntry);
 
@@ -804,16 +822,20 @@ export async function publishDueSchedules(
           blogByIdCache.set(insertedId, insertedRow);
         }
       }
+
       const scheduleId = entry.id;
       if (scheduleId === undefined) {
         throw new Error('Scheduled entry missing id');
       }
+      console.log(`[Scheduler] Deleting queue entry ${scheduleId}`);
       await conn.execute("DELETE FROM blog_schedules WHERE id = ?", [scheduleId]);
+      console.log(`[Scheduler] Successfully published "${entry.topic}"`);
     }
     await conn.commit();
     return publishedEntries;
   } catch (err) {
     await conn.rollback();
+    console.error('[Scheduler] CRITICAL ERROR during publish cycle:', err);
     throw err;
   } finally {
     conn.release();
