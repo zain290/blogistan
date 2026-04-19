@@ -578,8 +578,9 @@ app.use('/ai', (req, res, next) => {
     return res.redirect('/blog_website' + rest);
   });
 
+  const distPath = path.resolve(__dirname, "dist");
   // Root serves blog home
-  app.get('/', (req, res) => res.sendFile(path.join(distPath || process.cwd(), 'index.html')));
+  app.get('/', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
 
   /**
    * API: GENERATE BLOG (server-side)
@@ -1470,7 +1471,7 @@ app.post('/api/generate', async (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
 
-    // Public blog at root paths (/, /post/*, /about, /all*)
+    // Public blog at root paths (/post/*, /about, /all*)
     app.get(/^\/(post|about|all|contact|privacy|disclaimer|feedback)(\/.*)?(\?.*)?$/, (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
