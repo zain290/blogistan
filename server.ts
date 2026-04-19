@@ -584,7 +584,7 @@ app.use('/ai', (req, res, next) => {
     return res.redirect('/' + rest);
   });
 
-  const distPath = path.resolve(__dirname, "dist");
+  const distPath = path.resolve(process.cwd(), "dist");
   // Root serves blog home
   app.get('/', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
 
@@ -1466,7 +1466,7 @@ app.post('/api/generate', async (req, res) => {
   } else {
     // Production mode: Serve built assets
     // Ensure you run 'npm run build' before starting in production.
-    const distPath = path.resolve(__dirname, "dist");
+    const distPath = path.resolve(process.cwd(), "dist");
     app.use(express.static(distPath));
 
     // Serve admin UI at /ai* but require auth
