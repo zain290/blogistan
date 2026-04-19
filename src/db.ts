@@ -14,6 +14,7 @@ const dbConfig = {
   connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
+  timezone: '+05:00',
 };
 
 type BlogRow = {
