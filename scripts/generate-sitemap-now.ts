@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { getAllBlogs, close } from '../src/db';
 
-const BASE_URL = 'https://blogistan.zemz.pro/blog_website';
+const BASE_URL = 'https://blogistan.zemz.pro';
 
 const providedBlogs = [
   { id: 28, slug: 'how-to-start-a-blog', created_at: '2026-03-22 10:04:10' },

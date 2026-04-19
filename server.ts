@@ -405,7 +405,7 @@ async function startServer() {
   // even though we now store images on disk.
   app.use(express.json({ limit: '50mb' }));
 
-  // Route separation: protect the AI-admin UI under /ai, expose public blog under /blog_website
+  // Route separation: protect the AI-admin UI under /ai, expose public blog at root
   // We'll provide a login page at `/ai/login` that sets a cookie on successful authentication.
   // In dev mode Vite will serve the SPA, but we guard access to `/ai` with a cookie or Basic header.
 
@@ -572,10 +572,16 @@ app.use('/ai', (req, res, next) => {
   console.log(`Uploads directory ready at: ${UPLOADS_ROOT}`);
   app.use(UPLOADS_PUBLIC_PREFIX, express.static(UPLOADS_ROOT, { maxAge: "7d", fallthrough: false }));
 
-  // Also accept the camelCase path `/blogWebsite` and redirect it to `/blog_website` (public)
+  // Also accept the camelCase path `/blogWebsite` and redirect it to root (public)
   app.get(/^\/blogWebsite(\/.*)?$/, (req, res) => {
     const rest = req.path.replace(/^\/blogWebsite/, '');
-    return res.redirect('/blog_website' + rest);
+    return res.redirect('/' + rest);
+  });
+  
+  // Redirect legacy /blog_website to root
+  app.get(/^\/blog_website(\/.*)?$/, (req, res) => {
+    const rest = req.path.replace(/^\/blog_website/, '');
+    return res.redirect('/' + rest);
   });
 
   const distPath = path.resolve(__dirname, "dist");
@@ -1456,7 +1462,7 @@ app.post('/api/generate', async (req, res) => {
       appType: "spa",
     });
     app.use(vite.middlewares);
-    // In dev mode Vite serves index.html for SPA routes. We want /ai protected (middleware above) and /blog_website public.
+    // In dev mode Vite serves index.html for SPA routes. We want /ai protected (middleware above) and the blog public at root.
   } else {
     // Production mode: Serve built assets
     // Ensure you run 'npm run build' before starting in production.

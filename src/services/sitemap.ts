@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { getAllBlogs } from '../db';
 
-const BASE_URL = 'https://blogistan.zemz.pro/blog_website';
+const BASE_URL = 'https://blogistan.zemz.pro';
 
 export async function generateSitemap() {
   try {

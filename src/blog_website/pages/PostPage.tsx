@@ -122,8 +122,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
 
           // Redirect to slug-based URL if currently using numeric ID
           if (matchedPost?.slug && !isNaN(Number(postId))) {
-            const base = '/blog_website';
-            const newUrl = `${base}/post/${matchedPost.slug}`;
+            const newUrl = `/post/${matchedPost.slug}`;
             window.history.replaceState({}, '', newUrl);
           }
         }
