@@ -6,6 +6,9 @@ import { fileURLToPath } from "url";
 import fs from "fs/promises";
 import crypto from "crypto";
 import sharp from "sharp";
+import { Request, Response } from 'express'; // Ensure this import is at the top
+
+// ... after your 'const app = express()' line ...
 
 
 // Load .env in local development so `process.env` matches hosted environments
@@ -337,6 +340,17 @@ async function storeImageFromBase64(input: string, label: string, kind: "blog" |
  */
 async function startServer() {
   const app = express();
+
+  // Redirect the old path to the new root
+app.get('/blog_website', (req: Request, res: Response) => {
+  res.redirect(301, 'https://blogistan.zemz.pro/');
+});
+
+// Redirect all sub-paths (like /blog_website/post-1) to the new root
+app.get('/blog_website/*', (req: Request, res: Response) => {
+  res.redirect(301, 'https://blogistan.zemz.pro/');
+});
+
   // Respect X-Forwarded-* headers when behind a reverse proxy (common in production hosting).
   // This makes req.secure reflect the real client protocol.
   app.set('trust proxy', 1);
