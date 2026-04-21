@@ -521,7 +521,7 @@ useEffect(() => {
     fontSize: 13
   }}>
     <span style={{ width: 4, height: 4, borderRadius: '50%', background: theme.primary }} />
-    Powered by ForMe Ai
+    Powered by Blogistan
   </span>
 </p>
 

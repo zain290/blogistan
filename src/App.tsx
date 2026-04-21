@@ -526,13 +526,18 @@ export default function App() {
     setLoading(true);
     setStep('seo');
 
+    // Base requirements always applied for quality/length
+    const BASE_REQUIREMENTS = 'Write a comprehensive, long-form blog post of at least 1500 words. Include at least one comparison or data table with a minimum of 5 rows (not counting the header) to support the topic. Make all inline hyperlinks clearly styled so readers can identify them as links.';
+    
+    const combinedRequirements = specialRequirements.trim()
+      ? `${BASE_REQUIREMENTS} Additional instructions: ${specialRequirements.trim()}`
+      : BASE_REQUIREMENTS;
+
     try {
       const payload = {
         topic,
         style: selectedStyle,
-        ...(specialRequirements.trim()
-          ? { specialRequirements: specialRequirements.trim() }
-          : {}),
+        specialRequirements: combinedRequirements,
       };
       const res = await apiFetch('/api/generate', {
         method: 'POST',
@@ -2242,7 +2247,7 @@ const handleUpload = async () => {
               <div className="w-8 h-8 bg-[#E8391D] rounded-full flex items-center justify-center text-white" style={{ boxShadow: '0 4px 10px rgba(232,57,29,0.2)' }}>
                 <span className="font-bold text-sm leading-none">C</span>
               </div>
-              <span className="font-bold text-lg tracking-tight">ForMe Ai</span>
+              <span className="font-bold text-lg tracking-tight">Blogistan</span>
             </div>
             
             <nav className="hidden md:flex items-center gap-1 bg-zinc-100 p-1 rounded-xl">
@@ -3117,19 +3122,36 @@ const handleUpload = async () => {
                     <Markdown
                       remarkPlugins={[remarkGfm]}
                       components={{
+                        a: ({ href, children, ...props }) => (
+                          <a
+                            href={href}
+                            target={href?.startsWith('http') ? '_blank' : undefined}
+                            rel={href?.startsWith('http') ? 'noopener noreferrer' : undefined}
+                            style={{
+                              color: '#E8391D',
+                              textDecoration: 'underline',
+                              textDecorationColor: 'rgba(232,57,29,0.4)',
+                              textUnderlineOffset: '3px',
+                              fontWeight: 500,
+                            }}
+                            {...props}
+                          >
+                            {children}
+                          </a>
+                        ),
                         table: ({ ...props }) => (
-                          <div style={{ overflowX: 'auto', marginBottom: 24, borderRadius: 12, border: '1px solid #e5e7eb' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }} {...props} />
+                          <div style={{ overflowX: 'auto', marginBottom: 24, borderRadius: 12, border: '1px solid #e5e7eb', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }} {...props} />
                           </div>
                         ),
                         thead: ({ ...props }) => <thead style={{ background: '#f3f4f6' }} {...props} />,
                         tbody: ({ ...props }) => <tbody {...props} />,
                         tr: ({ ...props }) => <tr style={{ borderBottom: '1px solid #e5e7eb' }} {...props} />,
                         th: ({ ...props }) => (
-                          <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 700, fontSize: 12, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#111', whiteSpace: 'nowrap' }} {...props} />
+                          <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 700, fontSize: 12, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#111', whiteSpace: 'nowrap', borderBottom: '2px solid #e5e7eb' }} {...props} />
                         ),
                         td: ({ ...props }) => (
-                          <td style={{ padding: '10px 14px', color: '#555', verticalAlign: 'top', lineHeight: 1.6, fontSize: 14 }} {...props} />
+                          <td style={{ padding: '12px 16px', color: '#444', verticalAlign: 'top', lineHeight: 1.65, fontSize: 15 }} {...props} />
                         ),
                       }}
                     >
@@ -3205,7 +3227,7 @@ const handleUpload = async () => {
                   <span className="text-[#E8391D] italic serif">viral blog post.</span>
                 </h1>
                 <p className="text-zinc-500 text-lg max-w-xl mx-auto">
-                  Humanized content, SEO-optimized keywords, and ultra-realistic ForMe Ai images. All in one place.
+                  Humanized content, SEO-optimized keywords, and ultra-realistic AI images. All in one place.
                 </p>
               </div>
 
@@ -3443,7 +3465,7 @@ const handleUpload = async () => {
               {[
                 { id: 'seo', icon: TrendingUp, label: 'SEO Insights' },
                 { id: 'content', icon: PenTool, label: 'Blog Text' },
-                { id: 'image', icon: ImageIcon, label: 'ForMe Ai Image' },
+                { id: 'image', icon: ImageIcon, label: 'AI Image' },
               ].map((s, i) => {
                 const isActive = step === s.id;
                 const isDone = i < ['seo', 'content', 'image'].indexOf(step);
@@ -3542,7 +3564,7 @@ const handleUpload = async () => {
                       {blog.title}
                     </h1>
                     <div className="flex items-center gap-4 text-zinc-400 text-sm">
-                      <span className="flex items-center gap-1"><span className="font-bold">C</span> ForMe Ai</span>
+                      <span className="flex items-center gap-1"><span className="font-bold">✍</span> Blogistan</span>
                       <span>•</span>
                       <span>{new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
                     </div>
@@ -3552,14 +3574,35 @@ const handleUpload = async () => {
                     <Markdown
                       remarkPlugins={[remarkGfm]}
                       components={{
+                        // ── Link rendering ───────────────────────────────────
+                        a: ({ href, children, ...props }) => (
+                          <a
+                            href={href}
+                            target={href?.startsWith('http') ? '_blank' : undefined}
+                            rel={href?.startsWith('http') ? 'noopener noreferrer' : undefined}
+                            style={{
+                              color: '#E8391D',
+                              textDecoration: 'underline',
+                              textDecorationColor: 'rgba(232,57,29,0.4)',
+                              textUnderlineOffset: '3px',
+                              fontWeight: 500,
+                              transition: 'color 0.15s',
+                            }}
+                            onMouseEnter={e => (e.currentTarget.style.color = '#c42e14')}
+                            onMouseLeave={e => (e.currentTarget.style.color = '#E8391D')}
+                            {...props}
+                          >
+                            {children}
+                          </a>
+                        ),
                         // ── Table rendering ──────────────────────────────────
                         table: ({ ...props }) => (
-                          <div style={{ overflowX: 'auto', marginBottom: 24, borderRadius: 12, border: '1px solid #e5e7eb' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }} {...props} />
+                          <div style={{ overflowX: 'auto', marginBottom: 24, borderRadius: 12, border: '1px solid #e5e7eb', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }} {...props} />
                           </div>
                         ),
                         thead: ({ ...props }) => (
-                          <thead style={{ background: '#f8f9fa' }} {...props} />
+                          <thead style={{ background: '#f3f4f6' }} {...props} />
                         ),
                         tbody: ({ ...props }) => <tbody {...props} />,
                         tr: ({ ...props }) => (
@@ -3567,24 +3610,25 @@ const handleUpload = async () => {
                         ),
                         th: ({ ...props }) => (
                           <th style={{
-                            padding: '10px 14px',
+                            padding: '12px 16px',
                             textAlign: 'left',
                             fontWeight: 700,
                             fontSize: 12,
-                            letterSpacing: '0.05em',
+                            letterSpacing: '0.06em',
                             textTransform: 'uppercase',
                             color: '#111',
                             whiteSpace: 'nowrap',
                             background: '#f3f4f6',
+                            borderBottom: '2px solid #e5e7eb',
                           }} {...props} />
                         ),
                         td: ({ ...props }) => (
                           <td style={{
-                            padding: '10px 14px',
-                            color: '#555',
+                            padding: '12px 16px',
+                            color: '#444',
                             verticalAlign: 'top',
-                            lineHeight: 1.6,
-                            fontSize: 14,
+                            lineHeight: 1.65,
+                            fontSize: 15,
                           }} {...props} />
                         ),
                       }}
@@ -4454,14 +4498,14 @@ const handleUpload = async () => {
         <div className="max-w-5xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2 opacity-50">
             <PenTool size={18} />
-            <span className="font-bold">ForMe Ai</span>
+            <span className="font-bold">Blogistan</span>
           </div>
           <p className="text-zinc-400 text-sm">
-            Powered by ForMe Ai. Built for the future of content.
+            Powered by Blogistan. Built for the future of content.
           </p>
           <div className="flex gap-6 text-zinc-400 text-sm font-medium">
-            <a href="#" className="hover:text-black transition-colors">Privacy</a>
-            <a href="#" className="hover:text-black transition-colors">Terms</a>
+            <a href="/privacy" className="hover:text-black transition-colors">Privacy</a>
+            <a href="/disclaimer" className="hover:text-black transition-colors">Disclaimer</a>
           </div>
         </div>
       </footer>

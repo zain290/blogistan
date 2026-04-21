@@ -8,6 +8,8 @@ import ContactPage from './pages/ContactPage';
 import PrivacyPage from './pages/PrivacyPage';
 import DisclaimerPage from './pages/DisclaimerPage';
 import FeedbackPage from './pages/FeedbackPage';
+import AuthorPage from './pages/AuthorPage';
+import AuthorsTeamPage from './pages/AuthorsTeamPage';
 
 function parsePath(): Route {
   const fullPath = window.location.pathname;
@@ -43,6 +45,12 @@ function parsePath(): Route {
   if (path === 'privacy') return { name: 'privacy' };
   if (path === 'disclaimer') return { name: 'disclaimer' };
   if (path === 'feedback') return { name: 'feedback' };
+  if (path === 'authors') return { name: 'authors' };
+  if (path.startsWith('author/')) {
+    const segments = path.split('/');
+    const slug = segments[1];
+    if (slug) return { name: 'author', slug };
+  }
   
   return { name: 'home' };
 }
@@ -56,6 +64,8 @@ function navigateTo(route: Route) {
     case 'privacy': url = '/privacy'; break;
     case 'disclaimer': url = '/disclaimer'; break;
     case 'feedback': url = '/feedback'; break;
+    case 'authors': url = '/authors'; break;
+    case 'author': url = `/author/${(route as any).slug}`; break;
     case 'all': {
       const query = route.category ? `?category=${encodeURIComponent(route.category.toLowerCase())}` : '';
       url = `/all${query}`;
@@ -106,6 +116,10 @@ export default function BlogWebsite() {
         return <DisclaimerPage />;
       case 'feedback':
         return <FeedbackPage onSubmitted={() => navigateTo({ name: 'home' })} />;
+      case 'authors':
+        return <AuthorsTeamPage onAuthorClick={(slug) => navigateTo({ name: 'author', slug })} />;
+      case 'author':
+        return <AuthorPage key={`author-${(route as any).slug}`} slug={(route as any).slug} onPostClick={(id, slug) => navigateTo({ name: 'post', id, slug })} />;
       default:
         return (
           <HomePage 

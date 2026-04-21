@@ -424,8 +424,8 @@ export async function insertBlog(row: BlogRow) {
   const pool = getPool();
   const slug = row.slug || slugify(row.topic);
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'INSERT INTO blogs (topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0, row.author_id ?? 1]
+    'INSERT INTO blogs (topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0]
   );
   
   const insertedId = Number(result.insertId);
@@ -459,8 +459,8 @@ export async function updateBlogById(id: number, row: BlogRow) {
   const pool = getPool();
   const slug = row.slug || slugify(row.topic);
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'UPDATE blogs SET topic = ?, slug = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, facebook_post_json = ?, likes = COALESCE(?, likes), author_id = COALESCE(?, author_id) WHERE id = ?',
-    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? null, row.author_id ?? null, id]
+    'UPDATE blogs SET topic = ?, slug = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, facebook_post_json = ?, likes = COALESCE(?, likes) WHERE id = ?',
+    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? null, id]
   );
 
   if (blogsCache && blogByIdCache) {
