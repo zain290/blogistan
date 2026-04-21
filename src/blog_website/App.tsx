@@ -605,7 +605,7 @@ useEffect(() => {
           </div>
           <a href="mailto:i_blogistanpak.com" style={{ color: theme.text, textDecoration: 'none', fontSize: 15, fontWeight: 500, fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif", display: 'flex', alignItems: 'center', gap: 10 }}>
             <FaEnvelope style={{ color: theme.primary }} />
-            i_blogistanpak.com
+            i_blogistanpak@gmail.com
           </a>
           <a href="tel:+923319937348" style={{ color: theme.text, textDecoration: 'none', fontSize: 15, fontWeight: 500, fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif", display: 'flex', alignItems: 'center', gap: 10 }}>
             <FaPhoneAlt style={{ color: theme.primary }} />
