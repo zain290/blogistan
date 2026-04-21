@@ -178,12 +178,6 @@ const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Disclaimer', route: { name: 'disclaimer' } },
 ];
 
-const footerAuthors: { label: string; route: Route }[] = [
-  { label: 'Meet the Authors', route: { name: 'authors' } },
-  { label: 'Zahid — Writer', route: { name: 'author', slug: 'zahid' } },
-  { label: 'Zain — Technical Reviewer', route: { name: 'author', slug: 'zain' } },
-];
-
 export function BlogLayout({
   children,
   onNav,
@@ -474,7 +468,7 @@ useEffect(() => {
           ? '1fr' 
           : isTablet 
             ? 'repeat(auto-fit, minmax(200px, 1fr))' 
-            : '1.5fr 1fr 1fr 1fr',
+            : '1.5fr 1fr 1fr',
         gap: isSmallScreen ? 32 : 48, 
         marginBottom: isSmallScreen ? 40 : 80 
       }}>
@@ -616,43 +610,6 @@ useEffect(() => {
             <FaPhoneAlt style={{ color: theme.primary }} />
             +92 331 9937348
           </a>
-        </div>
-      </div>
-      {/* COLUMN 4: AUTHORS */}
-      <div>
-        <h4 style={{ 
-          fontSize: 12, 
-          fontWeight: 700, 
-          letterSpacing: '0.12em', 
-          textTransform: 'uppercase', 
-          marginBottom: 35, 
-          color: theme.grayMuted 
-        }}>
-          OUR AUTHORS
-        </h4>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {footerAuthors.map(item => (
-            <motion.button
-              key={item.label}
-              whileHover={isSmallScreen ? undefined : { x: 5, color: theme.primary }}
-              onClick={() => { onNav?.(item.route); scrollToTop(); }}
-              style={{ 
-                textDecoration: 'none', 
-                color: theme.text, 
-                fontSize: isSmallScreen ? 15 : 16, 
-                fontWeight: 400,
-                fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-                transition: 'all 0.2s',
-                background: 'none',
-                border: 'none',
-                textAlign: 'left',
-                padding: 0,
-                cursor: 'pointer',
-              }}
-            >
-              {item.label}
-            </motion.button>
-          ))}
         </div>
       </div>
     </div>

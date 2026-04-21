@@ -14,7 +14,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
-import { PenLine, ShieldCheck, ArrowRight, BookOpen, Heart, Users } from 'lucide-react';
+import { PenLine, ShieldCheck, BookOpen, Heart, Users } from 'lucide-react';
 import { ThemeContext } from '../App';
 
 // ── Shared author definitions ─────────────────────────────────────────────────
@@ -27,7 +27,7 @@ export const AUTHORS = [
     slug: 'zain',
     avatar: '/images/authors/zain.jpg',
     avatarFallback: 'Z',
-    bio: "Zain is a digital strategist and technical lead at ForMe AI, specialising in SEO architecture, AI-driven content systems, and web performance. He reviews every post for factual precision and technical depth — ensuring every article meets Google's 2026 E-E-A-T standards.",
+    bio: "Zain is a digital strategist and technical lead at Blogistan, specialising in SEO architecture, AI-driven content systems, and web performance. He reviews every post for factual precision and technical depth — ensuring every article meets Google's 2026 E-E-A-T standards.",
     tagline: 'SEO Architecture · AI Systems · Technical Accuracy',
     linkedin: 'https://www.linkedin.com/in/zain-mustafa-zahid-440198251',
     facebook: 'https://www.facebook.com/profile.php?id=61575472993394',
@@ -42,7 +42,7 @@ export const AUTHORS = [
     slug: 'zahid',
     avatar: '/images/authors/zahid.jpg',
     avatarFallback: 'ZA',
-    bio: 'Zahid is the lead content creator at ForMe AI, crafting in-depth, research-backed articles across technology, business, education, and culture. His writing blends journalistic rigour with accessible storytelling — producing posts that rank, engage, and inform.',
+    bio: 'Zahid is the lead content creator at Blogistan, crafting in-depth, research-backed articles across technology, business, education, and culture. His writing blends journalistic rigour with accessible storytelling — producing posts that rank, engage, and inform.',
     tagline: 'Tech · Business · Education · Culture',
     linkedin: 'https://www.linkedin.com/in/zain-mustafa-zahid-440198251',
     facebook: 'https://www.facebook.com/profile.php?id=61575472993394',
@@ -142,7 +142,20 @@ export default function AuthorsTeamPage({ onAuthorClick, onPostClick }: AuthorsT
           } catch { /* ignore */ }
         })
       );
-      if (alive) { setStats(results); setLoading(false); }
+      if (alive) {
+        // Since all posts are written by Zahid and reviewed by Zain,
+        // mirror Zahid's stats onto Zain so both cards show the same numbers.
+        if (results['zahid'] && !results['zain']) {
+          results['zain'] = { ...results['zahid'], recentPosts: results['zahid'].recentPosts };
+        } else if (results['zahid'] && results['zain']) {
+          results['zain'] = {
+            postCount: results['zahid'].postCount,
+            totalLikes: results['zahid'].totalLikes,
+            recentPosts: results['zahid'].recentPosts,
+          };
+        }
+        setStats(results); setLoading(false);
+      }
     };
     load();
     return () => { alive = false; };
@@ -177,7 +190,7 @@ export default function AuthorsTeamPage({ onAuthorClick, onPostClick }: AuthorsT
         }}>
           <Users size={14} color="#E8391D" />
           <span style={{ fontSize: 11, fontWeight: 700, color: '#E8391D', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-            ForMe AI · Blogistan
+            Blogistan
           </span>
         </div>
 
@@ -382,24 +395,7 @@ export default function AuthorsTeamPage({ onAuthorClick, onPostClick }: AuthorsT
                   ))}
                 </div>
 
-                {/* View posts CTA */}
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => onAuthorClick(author.slug)}
-                  style={{
-                    width: '100%', padding: '13px 20px',
-                    background: author.accent, color: '#fff',
-                    border: 'none', borderRadius: 14,
-                    fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                    fontFamily: FONT,
-                    boxShadow: `0 4px 16px ${author.accentShadow}`,
-                  }}
-                >
-                  View {author.name}'s Articles
-                  <ArrowRight size={16} />
-                </motion.button>
+
               </div>
             </motion.div>
           );
