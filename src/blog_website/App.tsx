@@ -176,6 +176,7 @@ const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Privacy Policy', route: { name: 'privacy' } },
   { label: 'Feedback', route: { name: 'feedback' } },
   { label: 'Disclaimer', route: { name: 'disclaimer' } },
+  { label: 'Meet the Authors', route: { name: 'authors' } },
 ];
 
 export function BlogLayout({
