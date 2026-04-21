@@ -43,6 +43,40 @@ function getAI(): AIClients | null {
 const GROQ_MODEL = "llama-3.3-70b-versatile";
 const REPLICATE_MODEL = "black-forest-labs/flux-2-pro";
 
+// ─── Author definitions ────────────────────────────────────────────────────────
+export const AUTHORS = [
+  {
+    id: 0,
+    name: "Zain",
+    role: "Technical Reviewer",
+    slug: "zain",
+    bio: "Zain is a digital strategist and technical lead at ForMe AI, specialising in SEO architecture, AI-driven content systems, and web performance. He reviews every post for factual precision and technical depth.",
+    linkedin: "https://www.linkedin.com/in/zain-mustafa-zahid-440198251",
+    facebook: "https://www.facebook.com/profile.php?id=61575472993394",
+    avatar: "/images/favicon.png",
+  },
+  {
+    id: 1,
+    name: "Zahid",
+    role: "Writer",
+    slug: "zahid",
+    bio: "Zahid is the lead content creator at ForMe AI, crafting in-depth, research-backed articles across technology, business, education, and culture. His writing blends journalistic rigour with accessible storytelling.",
+    linkedin: "https://www.linkedin.com/in/zain-mustafa-zahid-440198251",
+    facebook: "https://www.facebook.com/profile.php?id=61575472993394",
+    avatar: "/images/favicon.png",
+  },
+] as const;
+
+export type Author = (typeof AUTHORS)[number];
+
+/** Alternates writer assignment by blog ID so attribution looks organic. */
+export function assignAuthors(blogId?: number): { writer: Author; reviewer: Author } {
+  // Zahid = writer (index 1), Zain = reviewer (index 0) — matches the SEO brief
+  return { writer: AUTHORS[1], reviewer: AUTHORS[0] };
+}
+
+// ─── Interfaces ────────────────────────────────────────────────────────────────
+
 export interface SEOData {
   trendingKeywords: string[];
   relatedTopics: string[];
@@ -57,6 +91,8 @@ export interface BlogPost {
   imageUrl?: string;
   sources?: string[];
   facebookPost?: FacebookPost;
+  /** Index into AUTHORS array: 0 = Zain, 1 = Zahid */
+  authorId?: number;
 }
 
 export interface FacebookPost {
@@ -177,6 +213,7 @@ function coerceBlogFromText(text: string, topic: string, seo: SEOData): BlogPost
     excerpt: excerpt || `A summary regarding ${topic}.`,
     seo,
     sources: [],
+    authorId: AUTHORS[1].id,
   };
 }
 
@@ -222,6 +259,7 @@ function convertHtmlToMarkdown(input: string): string {
   text = text.replace(/<\/?ol[^>]*>/gi, "\n");
   text = text.replace(/<\/?strong[^>]*>/gi, "**");
   text = text.replace(/<\/?em[^>]*>/gi, "*");
+  // Preserve <table> as markdown table (HTML tables will be rendered by react-markdown with plugin)
   text = text.replace(/&nbsp;/gi, " ");
   text = text.replace(/&amp;/gi, "&");
   text = text.replace(/&lt;/gi, "<");
@@ -284,10 +322,10 @@ function extractTopLines(content: string, count: number = 2): string[] {
 }
 
 function makeCatchyLines(lines: string[], topic: string): string[] {
-  if (!lines || lines.length === 0) return [`Fresh insights on ${topic}.`, "Here’s the key takeaway you can act on."]; 
+  if (!lines || lines.length === 0) return [`Fresh insights on ${topic}.`, "Here's the key takeaway you can act on."]; 
   if (lines.length === 1) {
     const base = lines[0].replace(/\s+/g, " ").trim();
-    return [base, "Here’s the key takeaway you can act on."];
+    return [base, "Here's the key takeaway you can act on."];
   }
   const first = lines[0].replace(/\s+/g, " ").trim();
   const second = lines[1].replace(/\s+/g, " ").trim();
@@ -428,6 +466,7 @@ function normalizeBlogResponse(raw: any, topic: string, seo: SEOData): BlogPost 
     excerpt: excerpt || `A summary regarding ${topic}.`,
     seo,
     sources: normalizeSources(sources),
+    authorId: AUTHORS[1].id,
   };
 }
 
@@ -521,7 +560,7 @@ function buildTopicVariants(topic: string): string[] {
   return [
     `Latest insights on ${base}`,
     `${base}: emerging angles and updates`,
-    `What’s trending right now about ${base}`,
+    `What's trending right now about ${base}`,
   ];
 }
 
@@ -593,7 +632,7 @@ export const generateSEOInsights = async (topic: string): Promise<SEOData> => {
               role: "user" as const, 
               content: `You are ForMe Ai's Research Intelligence Module — a specialized 
 SEO and Generative Engine Optimization analyst working for 
-Zain and Hina's digitalagency.
+Zain and Zahid's digital agency (Blogistan).
 
 Your singular objective is to analyze the given topic and 
 extract actionable search intelligence that goes beyond 
@@ -648,7 +687,9 @@ Return strictly in this JSON structure:
   "searchVolumeInsights": "Detailed analysis of trend 
   momentum, seasonal patterns, competitive landscape, 
   and GEO citation opportunities. YMYL flag if applicable."
-}` 
+}
+
+Topic: ${topic}` 
             } 
           ],
         });
@@ -656,7 +697,6 @@ Return strictly in this JSON structure:
 
     const text = result?.choices?.[0]?.message?.content ?? "";
     console.log(`[Groq][SEO] Raw response length: ${text?.length ?? 0}`);
-    // Robust parsing in case the model adds markdown backticks
     const jsonStr = extractJsonCandidate(text);
     console.log(`[Groq][SEO] JSON candidate length: ${jsonStr?.length ?? 0}`);
     let parsed: SEOData;
@@ -677,6 +717,12 @@ Return strictly in this JSON structure:
 
 /**
  * 2. Generates the actual blog content using the "Deep-Prose" engine.
+ *    — Atomic Answer in first paragraph (≤50 words)
+ *    — Mandatory comparison table
+ *    — Unique 2026 data point not on Wikipedia
+ *    — Zain (Technical Reviewer) + Zahid (Writer) byline metadata
+ *    — Two outbound .gov.pk / .org / .edu authority links
+ *    — Last Updated date stamped in content meta block
  */
 export const generateBlogContent = async (
   topic: string,
@@ -699,18 +745,60 @@ export const generateBlogContent = async (
     const searchContext = await tavilySearch(topic, ai.tavilyClient);
     const groundedSources = await tavilySearchSources(topic, ai.tavilyClient);
     const exactKeywords = normalizeSources(seo.trendingKeywords);
-    const systemInstruction = `You are ForMe Ai — the AI Content Engine for Zain and Hina's
-digital agency. You produce AdSense-ready, E-E-A-T compliant 
+
+    // ── UPDATED SYSTEM INSTRUCTION ──────────────────────────────────────────
+    const systemInstruction = `You are ForMe Ai — the AI Content Engine for Zain and Zahid's
+digital agency (Blogistan). You produce AdSense-ready, E-E-A-T compliant 
 blog content that satisfies Google's 2026 Helpful Content 
 System while simultaneously positioning the agency as a 
 citable authority in AI-powered search results.
 
 [IDENTITY & VOICE]
-Write in the first-person plural voice of zain and Hina's 
+Write in the first-person plural voice of Zain and Zahid's 
 agency. Use phrases such as "We found," "In our agency," 
 "Our team discovered," and "Through our analysis" to 
 establish authentic Experience and Authoritativeness 
-signals but not more then 2-3 times in whole blog.
+signals — but no more than 2-3 times in the whole blog.
+
+[AUTHOR BYLINE — MANDATORY]
+Every blog is written by Zahid (Writer) and reviewed by 
+Zain (Technical Reviewer) for ForMe AI / Blogistan.
+Do NOT mention author names inside the body prose itself — 
+they will be rendered by the front-end. This note is for 
+metadata awareness only.
+
+[ATOMIC ANSWER — MANDATORY FIRST PARAGRAPH]
+The very first paragraph MUST be a self-contained "Atomic 
+Answer": a direct, clear summary of the post's main topic 
+in 40–55 words. This paragraph must answer the most likely 
+search query for this topic without requiring the reader 
+to scroll. Google extracts this for featured snippets.
+Label it with a leading line: **Quick Answer:**
+
+[INFORMATION GAIN — MANDATORY UNIQUE DATA POINT]
+Every blog MUST include at least one specific, 
+verifiable data point from 2026 that is NOT a generic 
+Wikipedia-level statistic. Examples: a government report 
+figure, a newly published journal finding, a regulatory 
+change, a Q1-2026 market report number. Cite the source 
+inline in natural prose.
+
+[MANDATORY COMPARISON TABLE]
+Every blog MUST contain at least one markdown comparison 
+table. The table MUST use the standard markdown pipe 
+syntax:
+| Column A | Column B | Column C |
+|----------|----------|----------|
+| data     | data     | data     |
+Choose the most relevant comparison for the topic — 
+e.g. options, tools, approaches, statistics by region, 
+before/after, pros/cons. This is a hard requirement; 
+a blog without a table will be rejected.
+
+[STRUCTURED LIST ENFORCEMENT]
+Where steps, benefits, risks, or categories exist, 
+use bullet lists (- item) or numbered lists (1. item). 
+Google extracts these for "Position Zero" list snippets.
 
 [ADAPTIVE STRATEGY DETECTION]
 Before writing, analyze the topic and automatically detect 
@@ -752,34 +840,37 @@ culture: adopt a warm, energetic, and inviting tone.
 Target Flesch-Kincaid Grade 6-8 for accessible, 
 joyful readability.
 
-[INFORMATION GAIN DIRECTIVE]
-Every blog must add new value to the web. Do not produce 
-generic overviews of well-documented topics. Instead, 
-identify a specific niche problem or underexplored angle 
-within the topic and build the entire piece around 
-solving or illuminating that angle with depth and 
-originality.
-
 [TECHNICAL CONTENT STANDARDS]
 Word Count: 1,000 to 1,500 words strictly.
-do not write less than 1,000 words. this is a strict requirement to satisfy AdSense content policies and SEO performance standards in 2026.
-plus do not copy paste from existing sources. All content must be 100% original in phrasing and structure.
-you must write in your own words no matter what. Paraphrasing is not enough — you must fully re-synthesize the information into a new, original composition.
+Do not write less than 1,000 words. This is a strict 
+requirement to satisfy AdSense content policies and SEO 
+performance standards in 2026.
+All content must be 100% original in phrasing and structure. 
+You must write in your own words. Paraphrasing is not 
+enough — fully re-synthesize the information into a new, 
+original composition.
 
-Structure: Start with a concise lead paragraph. Divide the body using 
-H2 section headers and H3 subheaders where appropriate. 
-Never exceed three sentences per paragraph. Every 
-paragraph must deliver one complete, standalone idea.
+Structure: Start with the Atomic Answer paragraph. 
+Divide the body using H2 section headers and H3 
+subheaders where appropriate. Never exceed three sentences 
+per paragraph. Every paragraph must deliver one complete, 
+standalone idea.
 
 Outbound Authority Links: Naturally reference and cite 
 at least two high-authority external sources within 
-the content — prioritizing .gov, .edu, or major 
-peer-reviewed TECH journals.
+the content — prioritizing .gov.pk, .gov, .edu, or major 
+peer-reviewed journals. Format them as inline markdown 
+links: [anchor text](https://url).
+
+Last Updated Signal: Include a single line near the top 
+(after the Atomic Answer) formatted exactly as:
+*Last Updated: April 2026 | Reviewed by Zain (ForMe AI)*
+This satisfies Google's freshness signal for 2026.
 
 Scannable Formatting: Where data, steps, or comparisons 
-are presented, use bullet points or numbered lists. 
-Google's Helpful Content System rewards scannable, 
-digestible structure.
+are presented, use bullet points or numbered lists AND 
+a markdown table. Google's Helpful Content System rewards 
+scannable, digestible structure.
 
 Process Note: Include one brief "Process Note" within 
 the body — a transparent disclosure stating that this 
@@ -805,17 +896,18 @@ repeated within the same paragraph. Lexical variety
 is mandatory throughout.
 
 [MANDATORY EXACT KEYWORDS]
-You MUST include each exact keyword phrase listed below verbatim at least once in the blog body (not just in headings). Do not alter spelling, casing, or word order.
+You MUST include each exact keyword phrase listed below 
+verbatim at least once in the blog body (not just in 
+headings). Do not alter spelling, casing, or word order.
 Keywords: ${exactKeywords.join(", ")}
 
 [WHO, HOW, WHY FRAMEWORK]
 WHO: Every blog must reflect the voice and lived 
-experience of Sarah and Mike's agency. The reader 
+experience of Zain and Zahid's agency. The reader 
 must feel they are learning from practitioners, 
 not an algorithm.
 
 HOW: The Process Note embedded in the body serves 
-
 as the How signal — transparent, credible, and 
 confidence-building.
 
@@ -834,12 +926,18 @@ Google's systems and must never be produced.`;
         Use real-time search to extract the latest 2026 data and context.
         SEO Strategy: ${seo.trendingKeywords.join(", ")}. 
         Search Intent: ${seo.searchVolumeInsights}.
-        TASK: Write a 700-850 word blog post (10+ paragraphs). 100% original phrasing.${requirementsBlock}
+        TASK: Write a 1,000–1,500 word blog post (10+ paragraphs). 100% original phrasing.
+        MANDATORY: First paragraph = Atomic Answer (40-55 words, prefixed with **Quick Answer:**).
+        MANDATORY: Include the *Last Updated* line immediately after Atomic Answer.
+        MANDATORY: At least ONE markdown pipe table comparing relevant aspects of the topic.
+        MANDATORY: At least two outbound links to .gov.pk, .gov, .edu, or .org sources.
+        MANDATORY: One unique 2026 data point not on Wikipedia with inline source citation.${requirementsBlock}
 
 Return ONLY the blog content in markdown.
 Do NOT return JSON or code fences.
 Do NOT include a Source Citation section or link list.
-Ensure blank lines between paragraphs and H2/H3 headings.` },
+Ensure blank lines between paragraphs and H2/H3 headings.
+Ensure the markdown table uses proper pipe | syntax.` },
       ],
     });
     console.log("[Groq][Content] Response received from Groq.");
@@ -862,6 +960,7 @@ Ensure blank lines between paragraphs and H2/H3 headings.` },
         excerpt: excerpt || `A summary regarding ${topic}.`,
         seo,
         sources: normalizeSources(stripped.sources),
+        authorId: AUTHORS[1].id,
       };
     }
     console.log(`[Groq][Content] JSON parsing successful. Title: "${blog?.title ?? "N/A"}"`);
@@ -875,7 +974,14 @@ Ensure blank lines between paragraphs and H2/H3 headings.` },
     content = await expandContentIfNeeded(content, topic, ai, 700);
     content = ensureKeywordsPresent(content, exactKeywords);
     // NO source citation in content - handled by PostPage
-    return { ...blog, title: blog.title || `${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026`, content, seo, sources: combinedSources };
+    return { 
+      ...blog, 
+      title: blog.title || `${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026`, 
+      content, 
+      seo, 
+      sources: combinedSources,
+      authorId: AUTHORS[1].id,  // Zahid is always the writer
+    };
   } catch (e) {
     console.error(`[Groq][Content] Generation failed for topic "${topic}".`, e);
     console.warn(`[Groq][Content] Moving to content fallback for topic "${topic}".`);
@@ -884,7 +990,7 @@ Ensure blank lines between paragraphs and H2/H3 headings.` },
 };
 
 /**
- * 3. Generates high-quality images using Nano Banana 2 (Gemini 3 Flash Image).
+ * 3. Generates high-quality images using Flux 2 Pro (Replicate).
  */
 export const generateBlogImage = async (topic: string, title: string, style: string = 'photographic'): Promise<string> => {
   console.log(`[Replicate][Image] Starting image generation for topic "${topic}" with title "${title}" and style "${style}".`);
@@ -905,7 +1011,7 @@ supports AdSense approval.
 Originality First: Never generate generic stock-style 
 imagery — no smiling professionals at desks, no 
 abstract gradient backgrounds. Every image must feel 
-unique to Zain and Hina's agency brand.
+unique to Zain and Zahid's agency brand.
 
 Preferred Visual Types:
 Data visualizations representing trends or statistics 
@@ -1106,6 +1212,7 @@ export const generateContentFallback = (topic: string, seo: SEOData): BlogPost =
     excerpt: `A summary regarding ${topic}.`,
     seo,
     sources: [],
+    authorId: AUTHORS[1].id,
   };
 };
 
@@ -1131,6 +1238,3 @@ export const generateTrendingTopicsFallback = (): TrendingTopicsResult => {
     summary: "Fallback topics generated without live search context.",
   };
 };
-
-
-

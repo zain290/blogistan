@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -3113,7 +3114,25 @@ const handleUpload = async () => {
                     <p className="text-zinc-400 text-sm">{new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>
                   </div>
                   <div className="prose prose-zinc prose-lg max-w-none" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-                    <Markdown>
+                    <Markdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        table: ({ ...props }) => (
+                          <div style={{ overflowX: 'auto', marginBottom: 24, borderRadius: 12, border: '1px solid #e5e7eb' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }} {...props} />
+                          </div>
+                        ),
+                        thead: ({ ...props }) => <thead style={{ background: '#f3f4f6' }} {...props} />,
+                        tbody: ({ ...props }) => <tbody {...props} />,
+                        tr: ({ ...props }) => <tr style={{ borderBottom: '1px solid #e5e7eb' }} {...props} />,
+                        th: ({ ...props }) => (
+                          <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 700, fontSize: 12, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#111', whiteSpace: 'nowrap' }} {...props} />
+                        ),
+                        td: ({ ...props }) => (
+                          <td style={{ padding: '10px 14px', color: '#555', verticalAlign: 'top', lineHeight: 1.6, fontSize: 14 }} {...props} />
+                        ),
+                      }}
+                    >
                       {applyHardBreaksOutsideCode(manualContent || 'Start writing on the left to see the preview here.')}
                     </Markdown>
                   </div>
@@ -3530,7 +3549,48 @@ const handleUpload = async () => {
                   </div>
 
                   <div className="prose prose-zinc prose-lg max-w-none" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-                    <Markdown>{blog.content}</Markdown>
+                    <Markdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        // ── Table rendering ──────────────────────────────────
+                        table: ({ ...props }) => (
+                          <div style={{ overflowX: 'auto', marginBottom: 24, borderRadius: 12, border: '1px solid #e5e7eb' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }} {...props} />
+                          </div>
+                        ),
+                        thead: ({ ...props }) => (
+                          <thead style={{ background: '#f8f9fa' }} {...props} />
+                        ),
+                        tbody: ({ ...props }) => <tbody {...props} />,
+                        tr: ({ ...props }) => (
+                          <tr style={{ borderBottom: '1px solid #e5e7eb' }} {...props} />
+                        ),
+                        th: ({ ...props }) => (
+                          <th style={{
+                            padding: '10px 14px',
+                            textAlign: 'left',
+                            fontWeight: 700,
+                            fontSize: 12,
+                            letterSpacing: '0.05em',
+                            textTransform: 'uppercase',
+                            color: '#111',
+                            whiteSpace: 'nowrap',
+                            background: '#f3f4f6',
+                          }} {...props} />
+                        ),
+                        td: ({ ...props }) => (
+                          <td style={{
+                            padding: '10px 14px',
+                            color: '#555',
+                            verticalAlign: 'top',
+                            lineHeight: 1.6,
+                            fontSize: 14,
+                          }} {...props} />
+                        ),
+                      }}
+                    >
+                      {blog.content}
+                    </Markdown>
                   </div>
                 </div>
               )}

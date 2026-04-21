@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FileWarning } from 'lucide-react';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
@@ -7,6 +8,30 @@ import { IoHeartOutline, IoHeart, IoShareOutline } from 'react-icons/io5';
 import { ThemeContext } from '../App';
 import AdPlaceholder from '../components/AdPlaceholder';
 import LottieLoader from '../components/LottieLoader';
+
+// ── Author data ────────────────────────────────────────────────────────────────
+const AUTHORS = [
+  {
+    id: 0,
+    name: 'Zain',
+    role: 'Technical Reviewer',
+    slug: 'zain',
+    bio: "Zain is a digital strategist and technical lead at ForMe AI, specialising in SEO architecture, AI-driven content systems, and web performance.",
+    linkedin: 'https://www.linkedin.com/in/zain-mustafa-zahid-440198251',
+    facebook: 'https://www.facebook.com/profile.php?id=61575472993394',
+    avatar: '/images/favicon.png',
+  },
+  {
+    id: 1,
+    name: 'Zahid',
+    role: 'Writer',
+    slug: 'zahid',
+    bio: "Zahid is the lead content creator at ForMe AI, crafting research-backed articles across technology, business, education, and culture.",
+    linkedin: 'https://www.linkedin.com/in/zain-mustafa-zahid-440198251',
+    facebook: 'https://www.facebook.com/profile.php?id=61575472993394',
+    avatar: '/images/favicon.png',
+  },
+] as const;
 
 export type BlogRow = {
   id: number;
@@ -20,6 +45,8 @@ export type BlogRow = {
   created_at: string;
   likes?: number;
   excerpt?: string;
+  /** 0 = Zain (Technical Reviewer), 1 = Zahid (Writer). NULL treated as 1. */
+  author_id?: number | null;
 };
 
 export interface PostPageProps {
@@ -490,13 +517,43 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                 {/* Content section with WhatsApp-like "read more" behavior (no auto-scroll) */}
                 <div style={{ marginBottom: 12, maxWidth: '100%', overflowWrap: 'break-word', wordBreak: 'break-word' }}>
                   <Markdown
+                    remarkPlugins={[remarkGfm]}
                     components={{
                       h1: ({ ...props }) => <h2 style={{ fontSize: isMobile ? 22 : 30, fontWeight: 700, marginTop: 32, marginBottom: 18, color: theme.text, letterSpacing: '-0.02em', maxWidth: '100%' }} {...props} />,
                       h2: ({ ...props }) => <h2 style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700, marginTop: 48, marginBottom: 20, color: theme.text, letterSpacing: '-0.03em', maxWidth: '100%' }} {...props} />,
                       h3: ({ ...props }) => <h3 style={{ fontSize: isMobile ? 18 : 24, fontWeight: 700, marginTop: 32, marginBottom: 16, color: theme.text, letterSpacing: '-0.02em', maxWidth: '100%' }} {...props} />,
                       p: ({ ...props }) => <p style={{ fontSize: isMobile ? 14 : 16, lineHeight: 1.75, marginBottom: 22, color: theme.muted, fontFamily: "'Inter', sans-serif", wordBreak: 'break-word', overflowWrap: 'break-word', hyphens: 'auto' }} {...props} />,
                       a: ({ ...props }) => <a style={{ color: '#0066cc', textDecoration: 'underline', fontWeight: 500, wordBreak: 'break-all' }} target="_blank" rel="noopener noreferrer" {...props} />,
-                      li: ({ ...props }) => <li style={{ marginBottom: 12, fontSize: 17, color: theme.muted, lineHeight: 1.6, wordBreak: 'break-word' }} {...props} />
+                      li: ({ ...props }) => <li style={{ marginBottom: 12, fontSize: 17, color: theme.muted, lineHeight: 1.6, wordBreak: 'break-word' }} {...props} />,
+                      // ── Table rendering ──────────────────────────────────────
+                      table: ({ ...props }) => (
+                        <div style={{ overflowX: 'auto', marginBottom: 28, borderRadius: 12, border: `1px solid ${theme.grayBorder}` }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: isMobile ? 13 : 15 }} {...props} />
+                        </div>
+                      ),
+                      thead: ({ ...props }) => <thead style={{ background: theme.whiteAlt }} {...props} />,
+                      tbody: ({ ...props }) => <tbody {...props} />,
+                      tr: ({ ...props }) => <tr style={{ borderBottom: `1px solid ${theme.grayBorder}` }} {...props} />,
+                      th: ({ ...props }) => (
+                        <th style={{
+                          padding: isMobile ? '10px 12px' : '12px 16px',
+                          textAlign: 'left',
+                          fontWeight: 700,
+                          color: theme.text,
+                          fontSize: isMobile ? 12 : 14,
+                          letterSpacing: '0.03em',
+                          textTransform: 'uppercase',
+                          whiteSpace: 'nowrap',
+                        }} {...props} />
+                      ),
+                      td: ({ ...props }) => (
+                        <td style={{
+                          padding: isMobile ? '10px 12px' : '12px 16px',
+                          color: theme.muted,
+                          verticalAlign: 'top',
+                          lineHeight: 1.6,
+                        }} {...props} />
+                      ),
                     }}
                   >
                     {applyHardBreaksOutsideCode(showFullContent ? cleanedContent : previewContent)}
@@ -571,38 +628,68 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
 
         {/* RIGHT COLUMN: SIDEBAR - appears second on mobile */}
         <aside style={{ position: isMobile ? 'static' : 'sticky', top: isMobile ? 0 : 100 }}>
-          {/* About Section */}
-          <div style={{ background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, padding: isMobile ? 20 : 32, marginBottom: isMobile ? 24 : 40 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>About</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 16, marginBottom: isMobile ? 14 : 20 }}>
-              <img src="/images/favicon.png" alt="Zain" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
-              <div>
-                <h4 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 500, marginBottom: 2 }}>Zahid</h4>
-                <p style={{ fontSize: 12, fontWeight: 500, color: theme.muted, textTransform: 'uppercase' }}>Blogger</p>
+          {/* About Section — dynamic author driven by post.author_id */}
+          {(() => {
+            const authorId = post?.author_id === null || post?.author_id === undefined ? 1 : Number(post?.author_id);
+            const writer = AUTHORS.find(a => a.id === 1) ?? AUTHORS[1];
+            const reviewer = AUTHORS.find(a => a.id === 0) ?? AUTHORS[0];
+            const displayAuthor = AUTHORS.find(a => a.id === authorId) ?? writer;
+            return (
+              <div style={{ background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, padding: isMobile ? 20 : 32, marginBottom: isMobile ? 24 : 40 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>About the Author</span>
+
+                {/* Writer row */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 16, marginBottom: isMobile ? 10 : 14 }}>
+                  <img src={writer.avatar} alt={writer.name} style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
+                  <div>
+                    <a
+                      href={`/author/${writer.slug}`}
+                      style={{ fontSize: isMobile ? 15 : 17, fontWeight: 600, color: theme.text, textDecoration: 'none' }}
+                      onMouseEnter={e => (e.currentTarget.style.color = theme.primary)}
+                      onMouseLeave={e => (e.currentTarget.style.color = theme.text)}
+                    >
+                      {writer.name}
+                    </a>
+                    <p style={{ fontSize: 11, fontWeight: 500, color: theme.muted, textTransform: 'uppercase', margin: 0 }}>{writer.role}</p>
+                  </div>
+                </div>
+
+                <p style={{ fontSize: isMobile ? 13 : 14, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 12 : 18 }}>
+                  {writer.bio}
+                </p>
+
+                {/* Reviewer row */}
+                <div style={{ borderTop: `1px solid ${theme.grayBorder}`, paddingTop: isMobile ? 10 : 14, marginBottom: isMobile ? 10 : 14 }}>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: 8 }}>Reviewed by</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <img src={reviewer.avatar} alt={reviewer.name} style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} />
+                    <div>
+                      <a
+                        href={`/author/${reviewer.slug}`}
+                        style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: theme.text, textDecoration: 'none' }}
+                        onMouseEnter={e => (e.currentTarget.style.color = theme.primary)}
+                        onMouseLeave={e => (e.currentTarget.style.color = theme.text)}
+                      >
+                        {reviewer.name}
+                      </a>
+                      <p style={{ fontSize: 10, fontWeight: 500, color: theme.muted, textTransform: 'uppercase', margin: 0 }}>ForMe AI</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '14px', color: theme.text, gap: 12 }}>
+                  <a href={displayAuthor.linkedin} target="_blank" rel="noreferrer"
+                    style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}>
+                    <FaLinkedinIn />
+                  </a>
+                  <a href={displayAuthor.facebook} target="_blank" rel="noreferrer"
+                    style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}>
+                    <FaFacebookF />
+                  </a>
+                </div>
               </div>
-            </div>
-            <p style={{ fontSize: isMobile ? 14 : 15, color: theme.muted, lineHeight: 1.6, marginBottom: isMobile ? 16 : 24 }}>
-              I'm a   blogger exploring the intersection of TECH, creativity, and culture.
-            </p>
-            <div style={{ display: 'flex', marginTop: isMobile ? '10px' : '15px', color: theme.text, gap: 12 }}>
-              <a
-                href="https://www.linkedin.com/in/zain-mustafa-zahid-440198251"
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}
-              >
-                <FaLinkedinIn />
-              </a>
-              <a
-                href="https://www.facebook.com/profile.php?id=61575472993394"
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: theme.text, fontSize: '18px', cursor: 'pointer', display: 'inline-flex' }}
-              >
-                <FaFacebookF />
-              </a>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Featured Posts Carousel */}
           <div style={{ marginBottom: isMobile ? 24 : 40 }}>
@@ -776,10 +863,3 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
     </>
   );
 }
-
-
-
-
-
-
-

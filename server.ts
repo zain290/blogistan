@@ -840,7 +840,7 @@ app.post('/api/generate', async (req, res) => {
   if (!isAdminAuthed(req)) {
     return res.status(401).json({ error: 'Authentication required' });
   }
-    let { topic, content, seoData, imageUrl, category, sources, facebookPost } = req.body;
+    let { topic, content, seoData, imageUrl, category, sources, facebookPost, authorId } = req.body;
     try {
       if (imageUrl) {
         imageUrl = await storeImageFromBase64(String(imageUrl), `blog-${topic || "post"}`, "blog");
@@ -861,6 +861,8 @@ app.post('/api/generate', async (req, res) => {
         category: category,
         sources_json: sources ? JSON.stringify(sources) : null,
         facebook_post_json: normalizedFacebookPost ? JSON.stringify(normalizedFacebookPost) : null,
+        // authorId 1 = Zahid (Writer) by default; 0 = Zain
+        author_id: typeof authorId === 'number' ? authorId : 1,
       });
       try {
         await generateSitemap();
@@ -1340,6 +1342,70 @@ app.post('/api/generate', async (req, res) => {
     } catch (error) {
       console.error('Failed to read blog bundle:', error);
       res.status(500).json({ error: 'Failed to read blog bundle' });
+    }
+  });
+
+
+  /**
+   * API: GET AUTHOR PROFILE + POSTS
+   * Public endpoint. Returns author metadata and all posts attributed to that author.
+   * Route: GET /api/author/:slug  (slug = "zain" | "zahid")
+   */
+  app.get('/api/author/:slug', async (req, res) => {
+    try {
+      const slug = String(req.params.slug || '').toLowerCase().trim();
+      const AUTHORS_META = [
+        {
+          id: 0,
+          name: 'Zain',
+          role: 'Technical Reviewer',
+          slug: 'zain',
+          bio: 'Zain is a digital strategist and technical lead at ForMe AI, specialising in SEO architecture, AI-driven content systems, and web performance. He reviews every post for factual precision and technical depth.',
+          linkedin: 'https://www.linkedin.com/in/zain-mustafa-zahid-440198251',
+          facebook: 'https://www.facebook.com/profile.php?id=61575472993394',
+          avatar: '/images/favicon.png',
+        },
+        {
+          id: 1,
+          name: 'Zahid',
+          role: 'Writer',
+          slug: 'zahid',
+          bio: 'Zahid is the lead content creator at ForMe AI, crafting in-depth, research-backed articles across technology, business, education, and culture. His writing blends journalistic rigour with accessible storytelling.',
+          linkedin: 'https://www.linkedin.com/in/zain-mustafa-zahid-440198251',
+          facebook: 'https://www.facebook.com/profile.php?id=61575472993394',
+          avatar: '/images/favicon.png',
+        },
+      ];
+      const author = AUTHORS_META.find(a => a.slug === slug);
+      if (!author) return res.status(404).json({ error: 'Author not found' });
+
+      const toExcerpt = (text, words = 30) => {
+        if (!text) return '';
+        const parts = text.split(/\s+/);
+        return parts.length <= words ? text : parts.slice(0, words).join(' ') + '...';
+      };
+
+      const allBlogs = await getAllBlogs();
+      const authorPosts = allBlogs
+        .filter((b) => {
+          const aid = (b.author_id === null || b.author_id === undefined) ? 1 : Number(b.author_id);
+          return aid === author.id;
+        })
+        .map((b) => ({
+          id: b.id,
+          slug: b.slug,
+          topic: b.topic,
+          category: b.category,
+          image_url: b.image_url,
+          created_at: b.created_at,
+          likes: b.likes ?? 0,
+          excerpt: toExcerpt(b.content, 30),
+        }));
+
+      return res.json({ author, posts: authorPosts });
+    } catch (error) {
+      console.error('Author fetch error:', error);
+      return res.status(500).json({ error: 'Failed to fetch author data' });
     }
   });
 

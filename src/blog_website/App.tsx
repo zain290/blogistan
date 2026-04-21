@@ -9,9 +9,11 @@ export type Route =
   | { name: 'about' }
   | { name: 'all'; category?: string }
   | { name: 'contact' }
-| { name: 'privacy' }
+  | { name: 'privacy' }
   | { name: 'disclaimer' }
-  | { name: 'feedback' };
+  | { name: 'feedback' }
+  | { name: 'author'; slug: string }
+  | { name: 'authors' };
 
 export const lightTheme = {
   background: '#ffffff',
@@ -174,6 +176,12 @@ const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Privacy Policy', route: { name: 'privacy' } },
   { label: 'Feedback', route: { name: 'feedback' } },
   { label: 'Disclaimer', route: { name: 'disclaimer' } },
+];
+
+const footerAuthors: { label: string; route: Route }[] = [
+  { label: 'Meet the Authors', route: { name: 'authors' } },
+  { label: 'Zahid — Writer', route: { name: 'author', slug: 'zahid' } },
+  { label: 'Zain — Technical Reviewer', route: { name: 'author', slug: 'zain' } },
 ];
 
 export function BlogLayout({
@@ -462,12 +470,11 @@ useEffect(() => {
     {/* MAIN GRID SECTION */}
     <div style={{ 
         display: 'grid', 
-        // Use auto-fit for a more modern, fluid responsiveness
         gridTemplateColumns: isSmallScreen 
           ? '1fr' 
           : isTablet 
-            ? 'repeat(auto-fit, minmax(280px, 1fr))' 
-            : '1.5fr 1fr 1fr',
+            ? 'repeat(auto-fit, minmax(200px, 1fr))' 
+            : '1.5fr 1fr 1fr 1fr',
         gap: isSmallScreen ? 32 : 48, 
         marginBottom: isSmallScreen ? 40 : 80 
       }}>
@@ -611,9 +618,44 @@ useEffect(() => {
           </a>
         </div>
       </div>
+      {/* COLUMN 4: AUTHORS */}
+      <div>
+        <h4 style={{ 
+          fontSize: 12, 
+          fontWeight: 700, 
+          letterSpacing: '0.12em', 
+          textTransform: 'uppercase', 
+          marginBottom: 35, 
+          color: theme.grayMuted 
+        }}>
+          OUR AUTHORS
+        </h4>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {footerAuthors.map(item => (
+            <motion.button
+              key={item.label}
+              whileHover={isSmallScreen ? undefined : { x: 5, color: theme.primary }}
+              onClick={() => { onNav?.(item.route); scrollToTop(); }}
+              style={{ 
+                textDecoration: 'none', 
+                color: theme.text, 
+                fontSize: isSmallScreen ? 15 : 16, 
+                fontWeight: 400,
+                fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+                transition: 'all 0.2s',
+                background: 'none',
+                border: 'none',
+                textAlign: 'left',
+                padding: 0,
+                cursor: 'pointer',
+              }}
+            >
+              {item.label}
+            </motion.button>
+          ))}
+        </div>
+      </div>
     </div>
-
-    {/* BOTTOM COPYRIGHT BAR */}
     <div style={{ 
       borderTop: `1px solid ${theme.grayBorder}`, 
       paddingTop: isSmallScreen ? 24 : 35, 
@@ -735,6 +777,24 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
       -webkit-font-smoothing: antialiased;
     }
     button, a { -webkit-tap-highlight-color: transparent; }
+
+    /* ── Global markdown table styles (works in PostPage, admin preview, anywhere) ── */
+    .md-table-wrap { overflow-x: auto; margin-bottom: 28px; border-radius: 12px; border: 1px solid #e5e7eb; }
+    .md-table-wrap table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    .md-table-wrap thead { background: #f8f9fa; }
+    .md-table-wrap tr { border-bottom: 1px solid #e5e7eb; }
+    .md-table-wrap th { padding: 12px 16px; text-align: left; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: #111; white-space: nowrap; }
+    .md-table-wrap td { padding: 11px 16px; color: #555; vertical-align: top; line-height: 1.6; }
+    .md-table-wrap tr:last-child { border-bottom: none; }
+    .md-table-wrap tr:nth-child(even) td { background: #fafafa; }
+
+    /* Dark mode table overrides */
+    body[data-theme="dark"] .md-table-wrap { border-color: #2D253A; }
+    body[data-theme="dark"] .md-table-wrap thead { background: #383838; }
+    body[data-theme="dark"] .md-table-wrap tr { border-color: #2D253A; }
+    body[data-theme="dark"] .md-table-wrap th { color: #F2F2F2; }
+    body[data-theme="dark"] .md-table-wrap td { color: #B5B5B5; }
+    body[data-theme="dark"] .md-table-wrap tr:nth-child(even) td { background: #2c2c2c; }
   `;
   document.head.appendChild(style);
 }, []);
@@ -742,7 +802,8 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
     document.body.style.background = theme.background;
     document.body.style.color = theme.text;
     document.body.style.transition = 'background 0.4s, color 0.4s';
-  }, [theme]);
+    document.body.setAttribute('data-theme', mode);
+  }, [theme, mode]);
   return (
     <ThemeContext.Provider value={{ theme, mode, setMode }}>
       {children}
@@ -751,8 +812,3 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 }
 
 export default BlogLayout;
-
-
-
-
-

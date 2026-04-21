@@ -29,6 +29,8 @@ type BlogRow = {
   sources_json?: string | null;
   facebook_post_json?: string | null;
   likes?: number;
+  /** 0 = Zain (Technical Reviewer), 1 = Zahid (Writer) */
+  author_id?: number | null;
   created_at?: string;
 };
 type ScheduleRow = {
@@ -42,6 +44,8 @@ type ScheduleRow = {
   sources_json?: string | null;
   facebook_post_json?: string | null;
   likes?: number;
+  /** 0 = Zain (Technical Reviewer), 1 = Zahid (Writer) */
+  author_id?: number | null;
   scheduled_for: string;
   status?: 'scheduled' | 'published' | 'canceled';
   created_at?: string;
@@ -328,6 +332,25 @@ async function initDatabase() {
       console.log('facebook_post_json column update skipped:', e.message);
     }
   }
+
+  // author_id: 0 = Zain (Technical Reviewer), 1 = Zahid (Writer)
+  try {
+    await pool.execute(`ALTER TABLE blogs ADD COLUMN author_id TINYINT NULL DEFAULT 1`);
+    console.log('Added author_id column to blogs');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('author_id column update skipped:', e.message);
+    }
+  }
+
+  try {
+    await pool.execute(`ALTER TABLE blog_schedules ADD COLUMN author_id TINYINT NULL DEFAULT 1`);
+    console.log('Added author_id column to blog_schedules');
+  } catch (e: any) {
+    if (e.code !== 'ER_DUP_FIELDNAME') {
+      console.log('author_id column update skipped for schedules:', e.message);
+    }
+  }
   
   console.log('MySQL database initialized');
 }
@@ -401,8 +424,8 @@ export async function insertBlog(row: BlogRow) {
   const pool = getPool();
   const slug = row.slug || slugify(row.topic);
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'INSERT INTO blogs (topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0]
+    'INSERT INTO blogs (topic, slug, content, seo_data, image_url, category, sources_json, facebook_post_json, likes, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? 0, row.author_id ?? 1]
   );
   
   const insertedId = Number(result.insertId);
@@ -436,8 +459,8 @@ export async function updateBlogById(id: number, row: BlogRow) {
   const pool = getPool();
   const slug = row.slug || slugify(row.topic);
   const [result] = await pool.execute<mysql.ResultSetHeader>(
-    'UPDATE blogs SET topic = ?, slug = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, facebook_post_json = ?, likes = COALESCE(?, likes) WHERE id = ?',
-    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? null, id]
+    'UPDATE blogs SET topic = ?, slug = ?, content = ?, seo_data = ?, image_url = ?, category = ?, sources_json = ?, facebook_post_json = ?, likes = COALESCE(?, likes), author_id = COALESCE(?, author_id) WHERE id = ?',
+    [row.topic, slug, row.content, row.seo_data, row.image_url || null, row.category || null, row.sources_json || null, row.facebook_post_json || null, row.likes ?? null, row.author_id ?? null, id]
   );
 
   if (blogsCache && blogByIdCache) {
