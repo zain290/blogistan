@@ -310,7 +310,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
       }}>
         
         {/* LEFT COLUMN - appears first on mobile */}
-        <section>
+        <section style={{ minWidth: 0 }}>
           {post ? (
             <article>
               {/* POST HEADER */}
