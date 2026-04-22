@@ -527,7 +527,24 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                       li: ({ ...props }) => <li style={{ marginBottom: 12, fontSize: 17, color: theme.muted, lineHeight: 1.6, wordBreak: 'break-word' }} {...props} />,
                       // ── Table rendering ──────────────────────────────────────
                       table: ({ ...props }) => (
-                        <div style={{ overflowX: 'auto', marginBottom: 28, borderRadius: 12, border: `1px solid ${theme.grayBorder}`, maxWidth: '100%' }}>
+                        <div 
+                          className="hide-scrollbar"
+                          style={{ 
+                            overflowX: 'auto', 
+                            marginBottom: 28, 
+                            borderRadius: 12, 
+                            border: `1px solid ${theme.grayBorder}`, 
+                            maxWidth: '100%',
+                            WebkitOverflowScrolling: 'touch',
+                            msOverflowStyle: 'none',
+                            scrollbarWidth: 'none',
+                          }}
+                        >
+                          <style>{`
+                            .hide-scrollbar::-webkit-scrollbar {
+                              display: none;
+                            }
+                          `}</style>
                           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: isMobile ? 11 : 15 }} {...props} />
                         </div>
                       ),
@@ -543,7 +560,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                           fontSize: isMobile ? 10 : 14,
                           letterSpacing: '0.03em',
                           textTransform: 'uppercase',
-                          whiteSpace: isMobile ? 'normal' : 'nowrap',
+                          whiteSpace: 'nowrap',
                         }} {...props} />
                       ),
                       td: ({ ...props }) => (
