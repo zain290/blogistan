@@ -545,7 +545,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                               display: none;
                             }
                           `}</style>
-                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: isMobile ? 11 : 15 }} {...props} />
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: isMobile ? 13 : 15 }} {...props} />
                         </div>
                       ),
                       thead: ({ ...props }) => <thead style={{ background: theme.whiteAlt }} {...props} />,
@@ -553,23 +553,24 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                       tr: ({ ...props }) => <tr style={{ borderBottom: `1px solid ${theme.grayBorder}` }} {...props} />,
                       th: ({ ...props }) => (
                         <th style={{
-                          padding: isMobile ? '8px 10px' : '12px 16px',
+                          padding: isMobile ? '12px 16px' : '12px 16px',
                           textAlign: 'left',
                           fontWeight: 700,
                           color: theme.text,
-                          fontSize: isMobile ? 10 : 14,
+                          fontSize: isMobile ? 12 : 14,
                           letterSpacing: '0.03em',
                           textTransform: 'uppercase',
                           whiteSpace: 'nowrap',
+                          minWidth: isMobile ? 120 : 'auto',
                         }} {...props} />
                       ),
                       td: ({ ...props }) => (
                         <td style={{
-                          padding: isMobile ? '8px 10px' : '12px 16px',
+                          padding: isMobile ? '12px 16px' : '12px 16px',
                           color: theme.muted,
                           verticalAlign: 'top',
-                          lineHeight: isMobile ? 1.4 : 1.6,
-                          fontSize: isMobile ? 11 : 15,
+                          lineHeight: isMobile ? 1.5 : 1.6,
+                          fontSize: isMobile ? 13 : 15,
                         }} {...props} />
                       ),
                     }}
