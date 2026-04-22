@@ -527,8 +527,8 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                       li: ({ ...props }) => <li style={{ marginBottom: 12, fontSize: 17, color: theme.muted, lineHeight: 1.6, wordBreak: 'break-word' }} {...props} />,
                       // ── Table rendering ──────────────────────────────────────
                       table: ({ ...props }) => (
-                        <div style={{ overflowX: 'auto', marginBottom: 28, borderRadius: 12, border: `1px solid ${theme.grayBorder}` }}>
-                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: isMobile ? 13 : 15 }} {...props} />
+                        <div style={{ overflowX: 'auto', marginBottom: 28, borderRadius: 12, border: `1px solid ${theme.grayBorder}`, maxWidth: '100%' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: isMobile ? 11 : 15 }} {...props} />
                         </div>
                       ),
                       thead: ({ ...props }) => <thead style={{ background: theme.whiteAlt }} {...props} />,
@@ -536,22 +536,23 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
                       tr: ({ ...props }) => <tr style={{ borderBottom: `1px solid ${theme.grayBorder}` }} {...props} />,
                       th: ({ ...props }) => (
                         <th style={{
-                          padding: isMobile ? '10px 12px' : '12px 16px',
+                          padding: isMobile ? '8px 10px' : '12px 16px',
                           textAlign: 'left',
                           fontWeight: 700,
                           color: theme.text,
-                          fontSize: isMobile ? 12 : 14,
+                          fontSize: isMobile ? 10 : 14,
                           letterSpacing: '0.03em',
                           textTransform: 'uppercase',
-                          whiteSpace: 'nowrap',
+                          whiteSpace: isMobile ? 'normal' : 'nowrap',
                         }} {...props} />
                       ),
                       td: ({ ...props }) => (
                         <td style={{
-                          padding: isMobile ? '10px 12px' : '12px 16px',
+                          padding: isMobile ? '8px 10px' : '12px 16px',
                           color: theme.muted,
                           verticalAlign: 'top',
-                          lineHeight: 1.6,
+                          lineHeight: isMobile ? 1.4 : 1.6,
+                          fontSize: isMobile ? 11 : 15,
                         }} {...props} />
                       ),
                     }}
