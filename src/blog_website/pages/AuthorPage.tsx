@@ -159,6 +159,7 @@ export default function AuthorPage({ slug, onPostClick }: AuthorPageProps) {
   const [posts, setPosts] = useState<PostCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
+  const postsSourceSlug = author.slug === 'zain' ? 'zahid' : author.slug;
 
   const isMobile = vw < 640;
   const isTablet = vw >= 640 && vw < 1024;
@@ -172,13 +173,13 @@ export default function AuthorPage({ slug, onPostClick }: AuthorPageProps) {
     return () => window.removeEventListener('resize', fn);
   }, []);
 
-  // Fetch posts for this author
+  // Zain reviews the same articles Zahid writes, so mirror Zahid's feed on Zain's page.
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setPosts([]);
 
-    fetch(`/api/author/${author.slug}`)
+    fetch(`/api/author/${postsSourceSlug}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d) => {
         if (alive) setPosts(Array.isArray(d?.posts) ? d.posts : []);
@@ -193,7 +194,7 @@ export default function AuthorPage({ slug, onPostClick }: AuthorPageProps) {
     return () => {
       alive = false;
     };
-  }, [author.slug]);
+  }, [postsSourceSlug]);
 
   // Helpers
   const FALLBACK_IMG =
