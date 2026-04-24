@@ -8,7 +8,7 @@ import { IoHeartOutline, IoHeart, IoShareOutline } from 'react-icons/io5';
 import { ThemeContext } from '../App';
 import AdPlaceholder from '../components/AdPlaceholder';
 import LottieLoader from '../components/LottieLoader';
-
+import { useSeoHead } from '../hooks/useSeoHead';
 // ── Author data ────────────────────────────────────────────────────────────────
 const AUTHORS = [
   {
@@ -73,7 +73,7 @@ export default function PostPage({ postId, onPostClick }: PostPageProps) {
   const isMobile = viewportWidth < 768;
   const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
   // Inside your PostPage component
-
+useSeoHead(post ? { type: 'post', post } : null);
   useEffect(() => {
     const handleResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);

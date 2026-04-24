@@ -1552,7 +1552,38 @@ app.post('/api/generate', async (req, res) => {
     const distPath = path.resolve(process.cwd(), "dist");
     app.use(express.static(distPath));
 
-    // Serve admin UI at /ai* but require auth
+    // ─── SEO: Read index.html once at startup for fast string injection ───────
+    // We inject a per-route canonical tag into the raw HTML before sending.
+    // This ensures Googlebot sees the correct canonical even on raw HTML crawls
+    // (before JavaScript runs), which prevents the "Duplicate without canonical"
+    // issue that causes pages to be de-indexed after a few days.
+    const BASE_SITE_URL = 'https://blogistan.zemz.pro';
+    let indexHtmlTemplate = '';
+    try {
+      indexHtmlTemplate = await fs.readFile(path.join(distPath, 'index.html'), 'utf8');
+    } catch (e) {
+      console.warn('[SEO] Could not read dist/index.html for canonical injection:', e);
+    }
+
+    function serveWithCanonical(res: any, canonicalUrl: string) {
+      if (!indexHtmlTemplate) {
+        // Fallback: if template failed to load, serve file normally
+        res.sendFile(path.join(distPath, 'index.html'));
+        return;
+      }
+      const canonicalTag = `<link rel="canonical" href="${canonicalUrl}" />`;
+      // Also inject per-page title hint for raw-HTML crawls of post pages
+      const html = indexHtmlTemplate.replace(
+        '</head>',
+        `  ${canonicalTag}\n</head>`
+      );
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      // Also set canonical as HTTP Link header — Google reads this even without HTML parsing
+      res.setHeader('Link', `<${canonicalUrl}>; rel="canonical"`);
+      res.send(html);
+    }
+
+    // Serve admin UI at /ai* but require auth (no canonical injection needed)
     app.get(/^\/ai(\/.*)?$/, async (req, res) => {
       if (!isAdminAuthed(req)) {
         return res.status(401).json({ error: 'Authentication required' });
@@ -1560,14 +1591,51 @@ app.post('/api/generate', async (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
 
-    // Public blog paths (root, /post/*, /about, /all*, etc.)
-    // We serve index.html and let the frontend router handle the rest.
-    app.get(/^\/(post|about|all|contact|privacy|disclaimer|feedback|authors|author)?(\/.*)?(\?.*)?$/, (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    // ── Post pages: inject slug-specific canonical ───────────────────────────
+    app.get('/post/:slug', (req, res) => {
+      const slug = req.params.slug;
+      serveWithCanonical(res, `${BASE_SITE_URL}/post/${slug}`);
     });
 
-    // Fallback for any other unmatched routes
-    app.get('*', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
+    // ── Author pages: inject author-specific canonical ───────────────────────
+    app.get('/authors/:slug', (req, res) => {
+      const slug = req.params.slug;
+      serveWithCanonical(res, `${BASE_SITE_URL}/authors/${slug}`);
+    });
+
+    // ── Category pages: inject category-specific canonical ───────────────────
+    app.get('/category/:cat', (req, res) => {
+      const cat = req.params.cat;
+      serveWithCanonical(res, `${BASE_SITE_URL}/category/${encodeURIComponent(cat)}`);
+    });
+
+    // ── Static pages: each gets its own self-referencing canonical ───────────
+    const STATIC_ROUTES: Record<string, string> = {
+      '/':           `${BASE_SITE_URL}/`,
+      '/about':      `${BASE_SITE_URL}/about`,
+      '/all':        `${BASE_SITE_URL}/all`,
+      '/contact':    `${BASE_SITE_URL}/contact`,
+      '/privacy':    `${BASE_SITE_URL}/privacy`,
+      '/disclaimer': `${BASE_SITE_URL}/disclaimer`,
+      '/feedback':   `${BASE_SITE_URL}/feedback`,
+      '/authors':    `${BASE_SITE_URL}/authors`,
+    };
+
+    app.get(/^\/(about|all|contact|privacy|disclaimer|feedback|authors)$/, (req, res) => {
+      const canonical = STATIC_ROUTES[req.path] || `${BASE_SITE_URL}${req.path}`;
+      serveWithCanonical(res, canonical);
+    });
+
+    // ── Homepage ─────────────────────────────────────────────────────────────
+    app.get('/', (req, res) => {
+      serveWithCanonical(res, `${BASE_SITE_URL}/`);
+    });
+
+    // ── Fallback: any unmatched route still gets a canonical ─────────────────
+    app.get('*', (req, res) => {
+      const canonical = `${BASE_SITE_URL}${req.path}`;
+      serveWithCanonical(res, canonical);
+    });
   }
 
   // Start the server on the specified port.

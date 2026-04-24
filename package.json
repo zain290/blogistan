@@ -38,7 +38,8 @@
     "some-library": "^1.0.0",
     "swiper": "^11.2.6",
     "tailwind-merge": "^3.5.0",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "vite-plugin-prerender": "^1.0.8"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",

@@ -177,6 +177,8 @@ const footerPolicies: { label: string; route: Route }[] = [
   { label: 'Feedback', route: { name: 'feedback' } },
   { label: 'Disclaimer', route: { name: 'disclaimer' } },
   { label: 'Meet the Authors', route: { name: 'authors' } },
+  { label: 'Zain', route: { name: 'author', slug: 'zain' } },
+  { label: 'Zahid', route: { name: 'author', slug: 'zahid' } },
 ];
 
 export function BlogLayout({
