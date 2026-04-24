@@ -49,7 +49,7 @@ export const AUTHORS = [
     slug: 'zahid',
     avatar: '/images/authors/zahid.jpg',
     avatarFallback: 'ZA',
-    bio: 'Zahid is the lead content creator at Blogistan, crafting in-depth, research-backed articles across technology, business, education, and culture. His writing blends journalistic rigour with accessible storytelling — producing posts that rank, engage, and inform.',
+    bio: 'Zahid is the lead content creator at Blogistan, crafting in-depth, research-backed articles across technology, business, education, and culture with the help of ForMe AI. His writing blends journalistic rigour with accessible storytelling — producing posts that rank, engage, and inform.',
     tagline: 'Tech · Business · Education · Culture',
     stats: [
       { icon: '✍️', label: 'Focus', value: 'Content' },
