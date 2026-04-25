@@ -1,23 +1,28 @@
 import fs from 'fs/promises';
 import path from 'path';
+import cron from 'node-cron';
 import { getAllBlogs } from './src/db.js';
 
 const BASE_URL = 'https://blogistan.zemz.pro';
 const sitemapPath = path.join(process.cwd(), 'public', 'sitemap.xml');
 
+// ─── Core generator ───────────────────────────────────────────────────────────
 async function generateSitemap() {
   try {
     const blogs = await getAllBlogs();
     const today = new Date().toISOString().split('T')[0];
 
     const staticPages = [
-      { url: '', changefreq: 'daily', priority: '1.0' },
-      { url: '/about', changefreq: 'weekly', priority: '0.8' },
-      { url: '/all', changefreq: 'daily', priority: '0.9' },
-      { url: '/contact', changefreq: 'weekly', priority: '0.8' },
-      { url: '/privacy', changefreq: 'monthly', priority: '0.5' },
-      { url: '/disclaimer', changefreq: 'monthly', priority: '0.5' },
-      { url: '/feedback', changefreq: 'weekly', priority: '0.8' },
+      { url: '',               changefreq: 'daily',   priority: '1.0' },
+      { url: '/about',         changefreq: 'weekly',  priority: '0.8' },
+      { url: '/all',           changefreq: 'daily',   priority: '0.9' },
+      { url: '/contact',       changefreq: 'weekly',  priority: '0.8' },
+      { url: '/privacy',       changefreq: 'monthly', priority: '0.5' },
+      { url: '/disclaimer',    changefreq: 'monthly', priority: '0.5' },
+      { url: '/feedback',      changefreq: 'weekly',  priority: '0.8' },
+      { url: '/authors',       changefreq: 'weekly',  priority: '0.8' },
+      { url: '/author/zain',   changefreq: 'weekly',  priority: '0.7' },
+      { url: '/author/zahid',  changefreq: 'weekly',  priority: '0.7' },
     ];
 
     const staticEntries = staticPages.map(page => `  <url>
@@ -28,7 +33,9 @@ async function generateSitemap() {
   </url>`).join('\n');
 
     const postEntries = blogs.slice(0, 50).map(blog => {
-      const lastmod = blog.created_at ? new Date(blog.created_at).toISOString().split('T')[0] : today;
+      const lastmod = blog.created_at
+        ? new Date(blog.created_at).toISOString().split('T')[0]
+        : today;
       const identifier = blog.slug || blog.id;
       return `  <url>
     <loc>${BASE_URL}/post/${identifier}</loc>
@@ -63,12 +70,28 @@ ${postEntries}
 </urlset>`;
 
     await fs.writeFile(sitemapPath, sitemap);
-    console.log(`✅ Slug sitemap updated with ${blogs.length} posts & ${categories.size} categories!`);
-    console.log('Sample:', blogs.slice(0,3).map(b => `/post/${b.slug || b.id}`));
+    console.log(`✅ Sitemap updated — ${blogs.length} posts, ${categories.size} categories`);
+    console.log('   Sample URLs:', blogs.slice(0, 3).map(b => `/post/${b.slug || b.id}`));
+
+    // ─── Ping Google so it re-crawls immediately ───────────────────────────
+    const pingUrl = `https://www.google.com/ping?sitemap=${encodeURIComponent(`${BASE_URL}/sitemap.xml`)}`;
+    const pingRes = await fetch(pingUrl);
+    console.log(`📡 Google pinged: ${pingRes.status === 200 ? 'Success ✓' : `Status ${pingRes.status}`}`);
+
   } catch (error) {
     console.error('❌ Failed to generate sitemap:', error);
     process.exit(1);
   }
 }
 
+// ─── Run once immediately on server start ────────────────────────────────────
+console.log('🚀 Running sitemap generation on startup...');
 generateSitemap();
+
+// ─── Then run every day at 2:00 AM automatically ─────────────────────────────
+cron.schedule('0 2 * * *', () => {
+  console.log('🕐 Scheduled sitemap update running (daily 2:00 AM)...');
+  generateSitemap();
+});
+
+console.log('✅ Sitemap cron scheduled — runs daily at 2:00 AM');

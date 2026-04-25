@@ -18,6 +18,9 @@ async function generateSitemap() {
       { url: '/privacy', changefreq: 'monthly', priority: '0.5' },
       { url: '/disclaimer', changefreq: 'monthly', priority: '0.5' },
       { url: '/feedback', changefreq: 'weekly', priority: '0.8' },
+      { url: '/authors', changefreq: 'weekly', priority: '0.8' },
+      { url: '/author/zain', changefreq: 'weekly', priority: '0.7' },
+      { url: '/author/zahid', changefreq: 'weekly', priority: '0.7' },
     ];
 
     const staticEntries = staticPages.map(page => `  <url>
@@ -27,7 +30,7 @@ async function generateSitemap() {
     <priority>${page.priority}</priority>
   </url>`).join('\n');
 
-    const postEntries = blogs.slice(0, 50).map(blog => {
+    const postEntries = blogs.map(blog => {
       const lastmod = blog.created_at ? new Date(blog.created_at).toISOString().split('T')[0] : today;
       const identifier = blog.slug || blog.id;
       return `  <url>
