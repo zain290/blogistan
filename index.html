@@ -4,81 +4,120 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/images/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    
-    <!-- Google tag (gtag.js) -->
+
+    <!-- ─── Primary SEO ──────────────────────────────────────────────────── -->
+    <title>Blogistan — Educational Tech & Global Trends</title>
+    <meta name="description" content="Blogistan is your go-to source for educational technology, AI insights, and global trends. Expert articles by Zahid, reviewed by Zain." />
+    <meta name="author" content="Blogistan" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://blogistan.zemz.pro/" />
+
+    <!-- ─── Open Graph (social + search previews) ────────────────────────── -->
+    <meta property="og:type"        content="website" />
+    <meta property="og:site_name"   content="Blogistan" />
+    <meta property="og:title"       content="Blogistan — Educational Tech & Global Trends" />
+    <meta property="og:description" content="Blogistan is your go-to source for educational technology, AI insights, and global trends. Expert articles by Zahid, reviewed by Zain." />
+    <meta property="og:url"         content="https://blogistan.zemz.pro/" />
+    <meta property="og:image"       content="https://blogistan.zemz.pro/images/favicon.png" />
+    <meta property="og:locale"      content="en_US" />
+
+    <!-- ─── Twitter Card ────────────────────────────────────────────────── -->
+    <meta name="twitter:card"        content="summary_large_image" />
+    <meta name="twitter:site"        content="@blogistan" />
+    <meta name="twitter:title"       content="Blogistan — Educational Tech & Global Trends" />
+    <meta name="twitter:description" content="Blogistan is your go-to source for educational technology, AI insights, and global trends." />
+    <meta name="twitter:image"       content="https://blogistan.zemz.pro/images/favicon.png" />
+
+    <!-- ─── Google tag (gtag.js) ────────────────────────────────────────── -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-30GKMPZHQH"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-
       gtag('config', 'G-30GKMPZHQH');
     </script>
-    
-    <title>Blogistan — ForMe AI Educational Tech & Global Trends</title>
-<meta name="description" content="Discover the future of learning with ForMe AI. Explore expert-led educational tech trends and global news curated by Zain. Start your smart learning journey today.">   
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  "name": "Blogistan",
-  "alternateName": ["ForMe AI", "Blogistan Educational Tech"],
-  "url": "https://blogistan.zemz.pro/",
-  "description": "An educational AI platform for global tech trends and smart learning.",
-  "publisher": {
-    "@type": "Organization",
-    "name": "ZEMZ",
-    "url": "https://zemz.pro",
-    "logo": {
-      "@type": "ImageObject",
-      "url": "https://blogistan.zemz.pro/images/favicon.png",
-      "width": 512,
-      "height": 512
-    },
-    "sameAs": [
-      "https://www.linkedin.com/in/zain-mustafa-zahid-440198251",
-      "https://www.facebook.com/profile.php?id=61575472993394"
-    ]
-  },
-  "author": [
+
+    <!-- ─── Schema: Organization (tells Google the brand name) ──────────── -->
+    <script type="application/ld+json">
     {
-      "@type": "Person",
-      "name": "Zahid",
-      "jobTitle": "Lead Content Writer",
-      "url": "https://blogistan.zemz.pro/authors",
-      "sameAs": [
-        "https://www.linkedin.com/in/zain-mustafa-zahid-440198251",
-        "https://www.facebook.com/profile.php?id=61575472993394"
-      ]
-    },
-    {
-      "@type": "Person",
-      "name": "Zain",
-      "jobTitle": "Technical Reviewer & Digital Strategist",
-      "url": "https://blogistan.zemz.pro/authors",
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "@id": "https://blogistan.zemz.pro/#organization",
+      "name": "Blogistan",
+      "url": "https://blogistan.zemz.pro/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://blogistan.zemz.pro/images/favicon.png",
+        "width": 512,
+        "height": 512
+      },
       "sameAs": [
         "https://www.linkedin.com/in/zain-mustafa-zahid-440198251",
         "https://www.facebook.com/profile.php?id=61575472993394"
       ]
     }
-  ],
-  "potentialAction": {
-    "@type": "SearchAction",
-    "target": {
-      "@type": "EntryPoint",
-      "urlTemplate": "https://blogistan.zemz.pro/all?category={search_term_string}"
-    },
-    "query-input": "required name=search_term_string"
-  }
-}
-</script>
+    </script>
 
- <meta name="author" content="Zain" />
+    <!-- ─── Schema: WebSite (enables search box in Google results) ───────── -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": "https://blogistan.zemz.pro/#website",
+      "name": "Blogistan",
+      "url": "https://blogistan.zemz.pro/",
+      "description": "Educational technology, AI insights, and global trends — expert articles reviewed for accuracy.",
+      "publisher": {
+        "@id": "https://blogistan.zemz.pro/#organization"
+      },
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": {
+          "@type": "EntryPoint",
+          "urlTemplate": "https://blogistan.zemz.pro/all?category={search_term_string}"
+        },
+        "query-input": "required name=search_term_string"
+      }
+    }
+    </script>
 
+    <!-- ─── Schema: Authors ───────────────────────────────────────────────── -->
+    <script type="application/ld+json">
+    [
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "@id": "https://blogistan.zemz.pro/author/zahid",
+        "name": "Zahid",
+        "jobTitle": "Lead Content Writer",
+        "worksFor": { "@id": "https://blogistan.zemz.pro/#organization" },
+        "url": "https://blogistan.zemz.pro/author/zahid",
+        "sameAs": [
+          "https://www.linkedin.com/in/zain-mustafa-zahid-440198251",
+          "https://www.facebook.com/profile.php?id=61575472993394"
+        ]
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "@id": "https://blogistan.zemz.pro/author/zain",
+        "name": "Zain",
+        "jobTitle": "Technical Reviewer & Digital Strategist",
+        "worksFor": { "@id": "https://blogistan.zemz.pro/#organization" },
+        "url": "https://blogistan.zemz.pro/author/zain",
+        "sameAs": [
+          "https://www.linkedin.com/in/zain-mustafa-zahid-440198251",
+          "https://www.facebook.com/profile.php?id=61575472993394"
+        ]
+      }
+    ]
+    </script>
+
+    <!-- ─── Fonts ─────────────────────────────────────────────────────────── -->
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;900&display=swap" rel="stylesheet">
-  </head>
-  <body>
+</head>
+<body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-  </body>
+</body>
 </html>
