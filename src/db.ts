@@ -140,9 +140,9 @@ async function initDatabase() {
       likes INT NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
-    \`);
+  `);
 
-    await pool.execute(\`
+  await pool.execute(`
     CREATE TABLE IF NOT EXISTS blog_schedules (
       id INT AUTO_INCREMENT PRIMARY KEY,
       topic TEXT NOT NULL,
