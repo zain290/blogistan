@@ -6,7 +6,9 @@ import { fileURLToPath } from "url";
 import fs from "fs/promises";
 import crypto from "crypto";
 import sharp from "sharp";
-import { Request, Response } from 'express'; // Ensure this import is at the top
+import { Request, Response } from 'express';
+import './scripts/generate-sitemap-now';
+// Ensure this import is at the top
 
 // ... after your 'const app = express()' line ...
 
