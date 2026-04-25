@@ -20,8 +20,7 @@ const __dirname = path.dirname(__filename);
 dotenv.config({
   path: path.resolve(process.cwd(), '.env')
 });
-console.log("AI_ADMIN_USER:", process.env.AI_ADMIN_USER);
-console.log("AI_ADMIN_PASS:", process.env.AI_ADMIN_PASS);
+
 // Import AI service functions (server-side only)
 import { generateSEOInsights, generateBlogContent, generateBlogImage, generateSEOFallback, generateContentFallback, generateImageFallback, generateTrendingTopics, generateTrendingTopicsFallback, generateFacebookPost, type TrendingTopicsResult, type FacebookPost } from './src/services/Ai';
 import { generateSitemap } from './src/services/sitemap';
