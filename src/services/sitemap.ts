@@ -81,13 +81,15 @@ ${postEntries}
     await fs.writeFile(sitemapPath, sitemap);
     console.log(`✅ Sitemap updated with ${blogs.length} posts and ${categories.size} categories.`);
 
-    // Ping Google so it re-crawls immediately
+    // Notify search engines via IndexNow (Google ping was retired in 2023)
     try {
-      const pingUrl = 'https://www.google.com/ping?sitemap=' + BASE_URL + '/sitemap.xml';
-      const pingRes = await fetch(pingUrl);
-      console.log(`📡 Google pinged: ${pingRes.ok ? 'Success ✓' : 'Status ' + pingRes.status}`);
+      const INDEXNOW_KEY = 'd32738f3fc674d1887306ac99765c5b6';
+      const sitemapUrl = encodeURIComponent(BASE_URL + '/sitemap.xml');
+      const indexNowUrl = `https://api.indexnow.org/indexnow?url=${sitemapUrl}&key=${INDEXNOW_KEY}`;
+      const pingRes = await fetch(indexNowUrl);
+      console.log(`📡 IndexNow pinged: ${pingRes.ok ? 'Success ✓' : 'Status ' + pingRes.status}`);
     } catch (pingErr) {
-      console.warn('⚠️  Google ping failed (sitemap still saved):', pingErr);
+      console.warn('⚠️  IndexNow ping failed (sitemap still saved):', pingErr);
     }
 
   } catch (error) {

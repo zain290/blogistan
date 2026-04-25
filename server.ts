@@ -353,11 +353,6 @@ app.get('/blog_website/*', (req: Request, res: Response) => {
   const PORT = parseInt(process.env.PORT || '3000', 10);
   await warmBlogCache();
   try {
-    await generateSitemap();
-  } catch (err) {
-    console.warn('Failed to generate initial sitemap:', err);
-  }
-  try {
     await purgePublishedSchedules();
     await purgePublishedFacebookSchedules();
   } catch (err) {
