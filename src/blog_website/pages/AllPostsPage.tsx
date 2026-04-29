@@ -6,6 +6,7 @@ import { ThemeContext } from '../App';
 import AdPlaceholder from '../components/AdPlaceholder';
 import LottieLoader from '../components/LottieLoader';
 import { IoHeart } from 'react-icons/io5';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 export type BlogRow = {
   id: number;
@@ -30,6 +31,7 @@ export interface AllPostsPageProps {
 }
 
 export default function AllPostsPage({ initialCategory, onPostClick }: AllPostsPageProps) {
+  useSeoHead({ type: 'static', title: 'All Posts — Blogistan', description: 'Browse all articles on Blogistan. Filter by category to find tech, education, trends, sports and more.', url: '/all' });
   const BLOGS_BATCH_SIZE = 15;
   const normalizeCategory = (value?: string | null) => {
     const token = value?.trim().toUpperCase();

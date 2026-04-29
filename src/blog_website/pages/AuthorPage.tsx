@@ -19,6 +19,7 @@ import { motion } from 'framer-motion';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { BookOpen, Heart, ArrowUpRight } from 'lucide-react';
 import { ThemeContext } from '../App';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 // ─── Author data ──────────────────────────────────────────────────────────────
 export const AUTHORS = [
@@ -155,6 +156,8 @@ export default function AuthorPage({ slug, onPostClick }: AuthorPageProps) {
   const author = AUTHORS.find((a) => a.slug === slug?.toLowerCase()) ?? AUTHORS[0];
   // The other author (for the collaboration callout)
   const partner = AUTHORS.find((a) => a.slug !== author.slug) ?? AUTHORS[1];
+
+  useSeoHead({ type: 'author', author: { name: author.name, slug: author.slug, bio: author.bio, avatar: author.avatar, tagline: author.tagline, linkedin: author.linkedin, facebook: author.facebook } });
 
   const [posts, setPosts] = useState<PostCard[]>([]);
   const [loading, setLoading] = useState(true);

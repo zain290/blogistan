@@ -16,6 +16,7 @@ import { motion } from 'framer-motion';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { PenLine, ShieldCheck, BookOpen, Heart, Users } from 'lucide-react';
 import { ThemeContext } from '../App';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 // ── Shared author definitions ─────────────────────────────────────────────────
 // These mirror Ai.ts AUTHORS and AuthorPage.tsx AUTHORS exactly.
@@ -103,6 +104,7 @@ type RecentPost = { id: number; slug?: string; topic: string; image_url?: string
 
 export default function AuthorsTeamPage({ onAuthorClick, onPostClick }: AuthorsTeamPageProps) {
   const { theme } = useContext(ThemeContext);
+  useSeoHead({ type: 'static', title: 'Meet the Authors — Blogistan', description: 'Meet Zain and Zahid, the authors behind Blogistan. Every post is written by Zahid and technically reviewed by Zain.', url: '/authors' });
   const FONT = "'DM Sans','Helvetica Neue',Helvetica,Arial,sans-serif";
 
   const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);

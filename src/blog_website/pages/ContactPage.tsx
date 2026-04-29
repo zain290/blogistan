@@ -4,9 +4,11 @@ import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { ThemeContext } from '../App';
 import AdPlaceholder from '../components/AdPlaceholder';
 import LottieLoader from '../components/LottieLoader';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 export default function ContactPage() {
   const { theme } = useContext(ThemeContext);
+  useSeoHead({ type: 'static', title: 'Contact Us — Blogistan', description: 'Get in touch with the Blogistan team. We would love to hear from you.', url: '/contact' });
   const contactEmail = 'iblogistanpak.com@gmail.com';
   const [imagesReady, setImagesReady] = useState(false);
   

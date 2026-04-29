@@ -7,6 +7,7 @@ import { IoHeart } from 'react-icons/io5';
 import { ThemeContext } from '../App';
 import AdPlaceholder from '../components/AdPlaceholder';
 import LottieLoader from '../components/LottieLoader';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 export type BlogRow = {
   id: number;
@@ -31,6 +32,7 @@ export interface HomePageProps {
 }
 
 export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: HomePageProps) {
+  useSeoHead({ type: 'static', title: 'Blogistan — Educational Tech & Global Trends', description: 'Blogistan is your go-to source for educational technology, AI insights, and global trends. Expert articles by Zahid, reviewed by Zain.', url: '/' });
 
   const [blogs, setBlogs] = useState<BlogRow[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);

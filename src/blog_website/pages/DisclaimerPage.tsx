@@ -1,9 +1,11 @@
 import React, { useContext } from 'react';
 import { motion } from 'framer-motion';
 import { ThemeContext } from '../App';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 export default function DisclaimerPage() {
   const { theme } = useContext(ThemeContext);
+  useSeoHead({ type: 'static', title: 'Disclaimer — Blogistan', description: 'Read the disclaimer for Blogistan. Information is provided for general informational and educational purposes only.', url: '/disclaimer' });
 
   const sectionStyle: React.CSSProperties = {
     marginBottom: 32,

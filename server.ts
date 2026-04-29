@@ -1563,8 +1563,11 @@ app.post('/api/generate', async (req, res) => {
         return;
       }
       const canonicalTag = `<link rel="canonical" href="${canonicalUrl}" />`;
-      // Also inject per-page title hint for raw-HTML crawls of post pages
-      const html = indexHtmlTemplate.replace(
+      // Strip any existing canonical tag from the template to prevent duplicates
+      // (this is the root cause of the "Alternate page with proper canonical" issue)
+      let html = indexHtmlTemplate.replace(/<link\s+rel="canonical"[^>]*\/?\s*>/gi, '');
+      // Inject the correct per-page canonical
+      html = html.replace(
         '</head>',
         `  ${canonicalTag}\n</head>`
       );

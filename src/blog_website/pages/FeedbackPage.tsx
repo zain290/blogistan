@@ -1,6 +1,7 @@
 import React, { useContext, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ThemeContext } from '../App';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 export interface FeedbackPageProps {
   onSubmitted?: () => void;
@@ -8,6 +9,7 @@ export interface FeedbackPageProps {
 
 export default function FeedbackPage({ onSubmitted }: FeedbackPageProps) {
   const { theme } = useContext(ThemeContext);
+  useSeoHead({ type: 'static', title: 'Feedback — Blogistan', description: 'Share your feedback, suggestions, or bug reports with the Blogistan team. We review every message.', url: '/feedback' });
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);

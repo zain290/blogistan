@@ -1,9 +1,11 @@
 import React, { useContext } from 'react';
 import { motion } from 'framer-motion';
 import { ThemeContext } from '../App';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 export default function PrivacyPage() {
   const { theme } = useContext(ThemeContext);
+  useSeoHead({ type: 'static', title: 'Privacy Policy — Blogistan', description: 'Read the Blogistan privacy policy. We prioritize your privacy and do not require registration or store personal data.', url: '/privacy' });
 
   const sectionStyle: React.CSSProperties = {
     marginBottom: 32,

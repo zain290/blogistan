@@ -4,6 +4,7 @@ import { ThemeContext } from '../App';
 import { ChevronRight, FileText, MessageCircle, Share2 } from 'lucide-react';
 import AdPlaceholder from '../components/AdPlaceholder';
 import LottieLoader from '../components/LottieLoader';
+import { useSeoHead } from '../hooks/useSeoHead';
 
 function Counter({ from, to, duration = 2 }: { from: number; to: number; duration?: number }) {
   const count = useMotionValue(from);
@@ -54,6 +55,7 @@ export interface AboutPageProps {}
 
 export default function AboutPage({}: AboutPageProps) {
   const { theme } = useContext(ThemeContext);
+  useSeoHead({ type: 'static', title: 'About Us — Blogistan', description: 'Learn about Blogistan, our mission, team, and the story behind the stories. AI-powered insights refined by humans.', url: '/about' });
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
   const [index, setIndex] = useState(0);
   const [imagesReady, setImagesReady] = useState(false);
