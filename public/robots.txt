@@ -10,4 +10,4 @@ Sitemap: https://blogistan.zemz.pro/sitemap.xml
 
 # Public Blog (/) - Indexed for SEO/Google Search Console
 # Private AI Admin (/ai) - Noindex (internal only)
-# Note: Update base domain for production deployment
+# API endpoints (/api/) - Allowed for JS rendering, but marked noindex via X-Robots-Tag header

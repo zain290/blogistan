@@ -41,7 +41,7 @@ export async function generateSitemap(): Promise<void> {
     <priority>${page.priority}</priority>
   </url>`).join('\n');
 
-    const postEntries = blogs.slice(0, 50).map(blog => {
+    const postEntries = blogs.map(blog => {
       const lastmod = blog.created_at
         ? new Date(blog.created_at).toISOString().split('T')[0]
         : today;

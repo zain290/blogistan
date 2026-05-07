@@ -109,8 +109,8 @@ function getExcerpt(text: string, wordCount = 30): string {
 }
 
 const AUTHORS_META = [
-  { id: 0, name: 'Zain',  url: `${BASE_URL}/authors/zain` },
-  { id: 1, name: 'Zahid', url: `${BASE_URL}/authors/zahid` },
+  { id: 0, name: 'Zain',  url: `${BASE_URL}/author/zain` },
+  { id: 1, name: 'Zahid', url: `${BASE_URL}/author/zahid` },
 ];
 
 // ── Main hook ─────────────────────────────────────────────────────────────────
@@ -188,7 +188,7 @@ export function useSeoHead(props: SeoInput) {
 
     if (props.type === 'author') {
       const { author } = props;
-      const canonicalUrl = `${BASE_URL}/authors/${author.slug}`;
+      const canonicalUrl = `${BASE_URL}/author/${author.slug}`;
       const image = author.avatar || `${BASE_URL}/images/og-cover.png`;
 
       document.title = `${author.name} — Author at ${SITE_NAME}`;
@@ -225,7 +225,7 @@ export function useSeoHead(props: SeoInput) {
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: SITE_NAME, item: BASE_URL },
           { '@type': 'ListItem', position: 2, name: 'Authors', item: `${BASE_URL}/authors` },
-          { '@type': 'ListItem', position: 3, name: author.name, item: canonicalUrl },
+          { '@type': 'ListItem', position: 3, name: author.name, item: `${BASE_URL}/author/${author.slug}` },
         ],
       });
     }

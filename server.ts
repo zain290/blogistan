@@ -420,6 +420,13 @@ app.get('/blog_website/*', (req: Request, res: Response) => {
   // even though we now store images on disk.
   app.use(express.json({ limit: '50mb' }));
 
+  // Tell search engines not to index API JSON responses, while still allowing
+  // Googlebot to fetch them during JS rendering (robots.txt Allow: /api/).
+  app.use('/api', (req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
+
   // Route separation: protect the AI-admin UI under /ai, expose public blog at root
   // We'll provide a login page at `/ai/login` that sets a cookie on successful authentication.
   // In dev mode Vite will serve the SPA, but we guard access to `/ai` with a cookie or Basic header.
@@ -1525,110 +1532,282 @@ app.post('/api/generate', async (req, res) => {
   });
 
   /**
-   * VITE INTEGRATION
-   * In development, we use Vite's middleware to support Hot Module Replacement (HMR).
-   * In production, we serve the static files from the 'dist' directory.
+   * ─── SEO HTML INJECTION ─────────────────────────────────────────────────────
+   * Inject per-page title, description, canonical, OG, Twitter Card, and
+   * JSON-LD into the raw HTML template. This ensures Googlebot sees unique
+   * metadata on EVERY page even before JavaScript executes — fixing the
+   * "Duplicate without user-selected canonical" indexing issue.
+   *
+   * Works in BOTH dev and production modes.
    */
-  if (process.env.NODE_ENV !== "production") {
-    // Development mode: Use Vite dev server
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
-    });
-    app.use(vite.middlewares);
-    // In dev mode Vite serves index.html for SPA routes. We want /ai protected (middleware above) and the blog public at root.
-  } else {
-    // Production mode: Serve built assets
-    // Ensure you run 'npm run build' before starting in production.
-    const distPath = path.resolve(process.cwd(), "dist");
-    app.use(express.static(distPath));
+  const BASE_SITE_URL = 'https://blogistan.zemz.pro';
 
-    // ─── SEO: Read index.html once at startup for fast string injection ───────
-    // We inject a per-route canonical tag into the raw HTML before sending.
-    // This ensures Googlebot sees the correct canonical even on raw HTML crawls
-    // (before JavaScript runs), which prevents the "Duplicate without canonical"
-    // issue that causes pages to be de-indexed after a few days.
-    const BASE_SITE_URL = 'https://blogistan.zemz.pro';
-    let indexHtmlTemplate = '';
+  interface SeoMeta {
+    title: string;
+    description: string;
+    canonical: string;
+    ogType?: string;
+    ogImage?: string;
+    jsonLd?: object[];
+  }
+
+  function escHtml(s: string): string {
+    return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function seoExcerpt(text: string, words = 30): string {
+    const clean = text.replace(/[#*`>_~[\]]/g, '').replace(/\n+/g, ' ').trim();
+    const parts = clean.split(/\s+/).slice(0, words);
+    return parts.join(' ') + (clean.split(/\s+/).length > words ? '…' : '');
+  }
+
+  function injectSeoMeta(html: string, meta: SeoMeta): string {
+    const safeTitle = escHtml(meta.title);
+    const safeDesc = escHtml(meta.description);
+    const ogType = meta.ogType || 'website';
+    const ogImage = meta.ogImage || `${BASE_SITE_URL}/images/favicon.png`;
+
+    // Replace <title>
+    html = html.replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`);
+
+    // Replace meta description
+    html = html.replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${safeDesc}" />`
+    );
+
+    // Replace OG tags
+    html = html.replace(/<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:type" content="${ogType}" />`);
+    html = html.replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`);
+    html = html.replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`);
+    html = html.replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${meta.canonical}" />`);
+    html = html.replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:image" content="${ogImage}" />`);
+
+    // Replace Twitter Card tags
+    html = html.replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`);
+    html = html.replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:description" content="${safeDesc}" />`);
+    html = html.replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:image" content="${ogImage}" />`);
+
+    // Strip existing canonical and inject new one + JSON-LD
+    html = html.replace(/<link\s+rel="canonical"[^>]*\/?>/gi, '');
+    const canonicalTag = `<link rel="canonical" href="${meta.canonical}" />`;
+
+    let jsonLdTags = '';
+    if (meta.jsonLd && meta.jsonLd.length > 0) {
+      meta.jsonLd.forEach(item => {
+        jsonLdTags += `\n    <script type="application/ld+json">${JSON.stringify(item)}</script>`;
+      });
+    }
+
+    html = html.replace('</head>', `  ${canonicalTag}${jsonLdTags}\n</head>`);
+    return html;
+  }
+
+  // Static page SEO meta — matches the client-side useSeoHead calls
+  const STATIC_PAGE_SEO: Record<string, { title: string; description: string }> = {
+    '/':           { title: 'Blogistan — Educational Tech & Global Trends', description: 'Blogistan is your go-to source for educational technology, AI insights, and global trends. Expert articles by Zahid, reviewed by Zain.' },
+    '/about':      { title: 'About Us — Blogistan', description: 'Learn about Blogistan, our mission, team, and the story behind the stories. AI-powered insights refined by humans.' },
+    '/all':        { title: 'All Posts — Blogistan', description: 'Browse all articles on Blogistan. Filter by category to find tech, education, trends, sports and more.' },
+    '/contact':    { title: 'Contact Us — Blogistan', description: 'Get in touch with the Blogistan team. We would love to hear from you.' },
+    '/privacy':    { title: 'Privacy Policy — Blogistan', description: 'Read the Blogistan privacy policy. We prioritize your privacy and do not require registration or store personal data.' },
+    '/disclaimer': { title: 'Disclaimer — Blogistan', description: 'Read the disclaimer for Blogistan. Information is provided for general informational and educational purposes only.' },
+    '/feedback':   { title: 'Feedback — Blogistan', description: 'Share your feedback, suggestions, or bug reports with the Blogistan team. We review every message.' },
+    '/authors':    { title: 'Meet the Authors — Blogistan', description: 'Meet Zain and Zahid, the authors behind Blogistan. Every post is written by Zahid and technically reviewed by Zain.' },
+  };
+
+  const AUTHOR_SEO: Record<string, { title: string; description: string }> = {
+    'zain':  { title: 'Zain — Author at Blogistan', description: 'Zain is a digital strategist and technical lead at Blogistan, specialising in SEO architecture, AI-driven content systems, and web performance.' },
+    'zahid': { title: 'Zahid — Author at Blogistan', description: 'Zahid is the lead content creator at Blogistan, crafting in-depth, research-backed articles across technology, business, education, and culture.' },
+  };
+
+  function buildPostSeoMeta(blog: any): SeoMeta {
+    const identifier = blog.slug || String(blog.id);
+    const canonical = `${BASE_SITE_URL}/post/${identifier}`;
+    const title = `${blog.topic} — Blogistan`;
+    const description = blog.content ? seoExcerpt(blog.content, 30) : blog.topic;
+    const rawImage = blog.image_url || '';
+    const ogImage = rawImage.startsWith('http') ? rawImage : rawImage ? `${BASE_SITE_URL}${rawImage.startsWith('/') ? '' : '/'}${rawImage}` : `${BASE_SITE_URL}/images/favicon.png`;
+    const authorId = blog.author_id === null || blog.author_id === undefined ? 1 : Number(blog.author_id);
+    const authorName = authorId === 0 ? 'Zain' : 'Zahid';
+    const authorUrl = `${BASE_SITE_URL}/author/${authorId === 0 ? 'zain' : 'zahid'}`;
+
+    return {
+      title,
+      description,
+      canonical,
+      ogType: 'article',
+      ogImage,
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: blog.topic,
+          description,
+          image: ogImage,
+          datePublished: new Date(blog.created_at).toISOString(),
+          dateModified: new Date(blog.created_at).toISOString(),
+          url: canonical,
+          mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+          author: { '@type': 'Person', name: authorName, url: authorUrl },
+          publisher: {
+            '@type': 'Organization',
+            name: 'Blogistan',
+            url: BASE_SITE_URL,
+            logo: { '@type': 'ImageObject', url: `${BASE_SITE_URL}/images/favicon.png` },
+          },
+          ...(blog.category ? { keywords: blog.category.split(',').map((c: string) => c.trim()).join(', ') } : {}),
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Blogistan', item: BASE_SITE_URL },
+            { '@type': 'ListItem', position: 2, name: blog.topic, item: canonical },
+          ],
+        },
+      ],
+    };
+  }
+
+  // ─── VITE / PRODUCTION SETUP ──────────────────────────────────────────────
+  const distPath = path.resolve(process.cwd(), 'dist');
+  let vite: Awaited<ReturnType<typeof createViteServer>> | null = null;
+  let indexHtmlTemplate = '';
+
+  if (process.env.NODE_ENV !== 'production') {
+    vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'custom', // 'custom' so we control HTML serving ourselves
+    });
+  } else {
+    app.use(express.static(distPath));
     try {
       indexHtmlTemplate = await fs.readFile(path.join(distPath, 'index.html'), 'utf8');
     } catch (e) {
-      console.warn('[SEO] Could not read dist/index.html for canonical injection:', e);
+      console.warn('[SEO] Could not read dist/index.html:', e);
     }
+  }
 
-    function serveWithCanonical(res: any, canonicalUrl: string) {
-      if (!indexHtmlTemplate) {
-        // Fallback: if template failed to load, serve file normally
-        res.sendFile(path.join(distPath, 'index.html'));
-        return;
-      }
-      const canonicalTag = `<link rel="canonical" href="${canonicalUrl}" />`;
-      // Strip any existing canonical tag from the template to prevent duplicates
-      // (this is the root cause of the "Alternate page with proper canonical" issue)
-      let html = indexHtmlTemplate.replace(/<link\s+rel="canonical"[^>]*\/?\s*>/gi, '');
-      // Inject the correct per-page canonical
-      html = html.replace(
-        '</head>',
-        `  ${canonicalTag}\n</head>`
-      );
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      // Also set canonical as HTTP Link header — Google reads this even without HTML parsing
-      res.setHeader('Link', `<${canonicalUrl}>; rel="canonical"`);
-      res.send(html);
+  /** Get the base HTML template — via Vite transform in dev, from dist in prod */
+  async function getHtmlTemplate(url: string): Promise<string> {
+    if (vite) {
+      const rawHtml = await fs.readFile(path.resolve(process.cwd(), 'index.html'), 'utf-8');
+      return vite.transformIndexHtml(url, rawHtml);
     }
+    return indexHtmlTemplate;
+  }
 
-    // Serve admin UI at /ai* but require auth (no canonical injection needed)
-    app.get(/^\/ai(\/.*)?$/, async (req, res) => {
-      if (!isAdminAuthed(req)) {
-        return res.status(401).json({ error: 'Authentication required' });
+  /** Send HTML with proper headers */
+  function sendSeoHtml(res: any, html: string, canonical?: string) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (canonical) {
+      res.setHeader('Link', `<${canonical}>; rel="canonical"`);
+    }
+    res.send(html);
+  }
+
+  // ── Admin routes ────────────────────────────────────────────────────────────
+  app.get(/^\/ai(\/.*)?$/, async (req: Request, res: Response) => {
+    if (req.path === '/login' || req.path === '/ai/login') return; // handled above
+    if (!isAdminAuthed(req)) return res.redirect('/ai/login');
+    const html = await getHtmlTemplate(req.url);
+    sendSeoHtml(res, html);
+  });
+
+  // ── Post pages: fetch blog, inject unique title/desc/OG/schema ─────────────
+  app.get('/post/:slug', async (req: Request, res: Response) => {
+    try {
+      const slug = req.params.slug;
+      const blog = await getBlogBySlug(slug);
+      let html = await getHtmlTemplate(req.url);
+
+      if (blog) {
+        const seoMeta = buildPostSeoMeta(blog);
+        html = injectSeoMeta(html, seoMeta);
+        sendSeoHtml(res, html, seoMeta.canonical);
+      } else {
+        const canonical = `${BASE_SITE_URL}/post/${slug}`;
+        html = injectSeoMeta(html, {
+          title: 'Post Not Found — Blogistan',
+          description: 'The article you are looking for could not be found on Blogistan.',
+          canonical,
+        });
+        sendSeoHtml(res, html, canonical);
       }
-      res.sendFile(path.join(distPath, 'index.html'));
+    } catch (err) {
+      console.error('[SEO] Post page error:', err);
+      const html = await getHtmlTemplate(req.url);
+      sendSeoHtml(res, html);
+    }
+  });
+
+  // ── Author pages ────────────────────────────────────────────────────────────
+  app.get('/author/:slug', async (req: Request, res: Response) => {
+    const slug = req.params.slug;
+    const canonical = `${BASE_SITE_URL}/author/${slug}`;
+    const authorSeo = AUTHOR_SEO[slug];
+    let html = await getHtmlTemplate(req.url);
+    html = injectSeoMeta(html, {
+      title: authorSeo?.title || `${slug} — Blogistan`,
+      description: authorSeo?.description || `Author profile on Blogistan.`,
+      canonical,
+      ogType: 'profile',
     });
+    sendSeoHtml(res, html, canonical);
+  });
 
-    // ── Post pages: inject slug-specific canonical ───────────────────────────
-    app.get('/post/:slug', (req, res) => {
-      const slug = req.params.slug;
-      serveWithCanonical(res, `${BASE_SITE_URL}/post/${slug}`);
+  // ── Category pages ──────────────────────────────────────────────────────────
+  app.get('/category/:cat', async (req: Request, res: Response) => {
+    const cat = req.params.cat;
+    const canonical = `${BASE_SITE_URL}/category/${encodeURIComponent(cat)}`;
+    let html = await getHtmlTemplate(req.url);
+    html = injectSeoMeta(html, {
+      title: `${decodeURIComponent(cat)} Articles — Blogistan`,
+      description: `Browse all ${decodeURIComponent(cat)} articles on Blogistan. Expert insights on the latest trends and developments.`,
+      canonical,
     });
+    sendSeoHtml(res, html, canonical);
+  });
 
-    // ── Author pages: inject author-specific canonical ───────────────────────
-    app.get('/authors/:slug', (req, res) => {
-      const slug = req.params.slug;
-      serveWithCanonical(res, `${BASE_SITE_URL}/authors/${slug}`);
+  // ── Static pages ────────────────────────────────────────────────────────────
+  app.get(/^\/(about|all|contact|privacy|disclaimer|feedback|authors)$/, async (req: Request, res: Response) => {
+    const canonical = `${BASE_SITE_URL}${req.path}`;
+    const pageSeo = STATIC_PAGE_SEO[req.path];
+    let html = await getHtmlTemplate(req.url);
+    html = injectSeoMeta(html, {
+      title: pageSeo?.title || `Blogistan`,
+      description: pageSeo?.description || 'Blogistan — Educational Tech & Global Trends',
+      canonical,
     });
+    sendSeoHtml(res, html, canonical);
+  });
 
-    // ── Category pages: inject category-specific canonical ───────────────────
-    app.get('/category/:cat', (req, res) => {
-      const cat = req.params.cat;
-      serveWithCanonical(res, `${BASE_SITE_URL}/category/${encodeURIComponent(cat)}`);
+  // ── Homepage ────────────────────────────────────────────────────────────────
+  app.get('/', async (req: Request, res: Response) => {
+    const canonical = `${BASE_SITE_URL}/`;
+    const pageSeo = STATIC_PAGE_SEO['/'];
+    let html = await getHtmlTemplate(req.url);
+    html = injectSeoMeta(html, {
+      title: pageSeo!.title,
+      description: pageSeo!.description,
+      canonical,
     });
+    sendSeoHtml(res, html, canonical);
+  });
 
-    // ── Static pages: each gets its own self-referencing canonical ───────────
-    const STATIC_ROUTES: Record<string, string> = {
-      '/':           `${BASE_SITE_URL}/`,
-      '/about':      `${BASE_SITE_URL}/about`,
-      '/all':        `${BASE_SITE_URL}/all`,
-      '/contact':    `${BASE_SITE_URL}/contact`,
-      '/privacy':    `${BASE_SITE_URL}/privacy`,
-      '/disclaimer': `${BASE_SITE_URL}/disclaimer`,
-      '/feedback':   `${BASE_SITE_URL}/feedback`,
-      '/authors':    `${BASE_SITE_URL}/authors`,
-    };
-
-    app.get(/^\/(about|all|contact|privacy|disclaimer|feedback|authors)$/, (req, res) => {
-      const canonical = STATIC_ROUTES[req.path] || `${BASE_SITE_URL}${req.path}`;
-      serveWithCanonical(res, canonical);
-    });
-
-    // ── Homepage ─────────────────────────────────────────────────────────────
-    app.get('/', (req, res) => {
-      serveWithCanonical(res, `${BASE_SITE_URL}/`);
-    });
-
-    // ── Fallback: any unmatched route still gets a canonical ─────────────────
-    app.get('*', (req, res) => {
+  // ── Fallback: Vite HMR in dev, or generic canonical in prod ─────────────
+  if (vite) {
+    app.use(vite.middlewares);
+  } else {
+    app.get('*', async (req: Request, res: Response) => {
       const canonical = `${BASE_SITE_URL}${req.path}`;
-      serveWithCanonical(res, canonical);
+      let html = await getHtmlTemplate(req.url);
+      html = injectSeoMeta(html, {
+        title: 'Blogistan — Educational Tech & Global Trends',
+        description: 'Blogistan is your go-to source for educational technology, AI insights, and global trends.',
+        canonical,
+      });
+      sendSeoHtml(res, html, canonical);
     });
   }
 
