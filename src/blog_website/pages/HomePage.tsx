@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { FileText, Clock } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useContext } from 'react';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { IoHeart } from 'react-icons/io5';
