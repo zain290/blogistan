@@ -321,6 +321,8 @@ useSeoHead(post ? { type: 'post', post } : null);
                     alt={post.topic}
                     width="1200"
                     height="675"
+                    fetchpriority="high"
+                    decoding="sync"
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     onError={handleImageError}
                   />
@@ -731,6 +733,8 @@ useSeoHead(post ? { type: 'post', post } : null);
                       alt="Featured" 
                       width="800"
                       height="450"
+                      loading="lazy"
+                      decoding="async"
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                       onError={handleImageError}
                     />
@@ -815,6 +819,8 @@ useSeoHead(post ? { type: 'post', post } : null);
                     alt={blog.topic} 
                     width="800"
                     height="500"
+                    loading="lazy"
+                    decoding="async"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                     onError={handleImageError}
                   />
