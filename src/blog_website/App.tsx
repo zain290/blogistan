@@ -1,5 +1,4 @@
 import React, { useState, useEffect, createContext, useContext } from 'react';
-import { motion } from 'framer-motion';
 import { FaLinkedinIn, FaFacebookF, FaMapMarkerAlt, FaEnvelope, FaPhoneAlt } from 'react-icons/fa';
 
 
@@ -415,15 +414,17 @@ useEffect(() => {
     {!isMobile && <ThemeToggle />}
     
     {isMobile && (
-      <motion.button
-        whileTap={{ scale: 0.9 }}
+      <button
         onClick={() => setMenuOpen(!menuOpen)}
-        style={{ background: theme.surface, border: 'none', borderRadius: '50%', width: isSmallScreen ? 36 : 40, height: isSmallScreen ? 36 : 40, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+        onMouseDown={(e) => (e.currentTarget.style.transform = 'scale(0.9)')}
+        onMouseUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+        onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+        style={{ transition: 'transform 0.1s', background: theme.surface, border: 'none', borderRadius: '50%', width: isSmallScreen ? 36 : 40, height: isSmallScreen ? 36 : 40, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}
       >
-        <motion.span animate={{ rotate: menuOpen ? 45 : 0, y: menuOpen ? 6 : 0 }} style={{ width: 20, height: 2, background: theme.text, display: 'block' }} />
-        <motion.span animate={{ opacity: menuOpen ? 0 : 1 }} style={{ width: 20, height: 2, background: theme.text, display: 'block' }} />
-        <motion.span animate={{ rotate: menuOpen ? -45 : 0, y: menuOpen ? -6 : 0 }} style={{ width: 20, height: 2, background: theme.text, display: 'block' }} />
-      </motion.button>
+        <span style={{ transition: 'all 0.3s', transform: menuOpen ? 'translateY(6px) rotate(45deg)' : 'none', width: 20, height: 2, background: theme.text, display: 'block' }} />
+        <span style={{ transition: 'all 0.3s', opacity: menuOpen ? 0 : 1, width: 20, height: 2, background: theme.text, display: 'block' }} />
+        <span style={{ transition: 'all 0.3s', transform: menuOpen ? 'translateY(-6px) rotate(-45deg)' : 'none', width: 20, height: 2, background: theme.text, display: 'block' }} />
+      </button>
     )}
   </div>
 </header>
@@ -511,24 +512,26 @@ useEffect(() => {
 
 {/* Animated Social Icon */}
 <div style={{ display: 'flex', marginTop: '15px' }}>
-  <motion.a 
+  <a 
     href="https://www.linkedin.com/in/zain-mustafa-zahid-440198251"
     target="_blank"
     rel="noreferrer"
-    whileHover={{ y: -3, color: theme.primary }}
-    style={{ color: theme.text, fontSize: '20px', cursor: 'pointer', transition: 'color 0.2s' }}
+    style={{ color: theme.text, fontSize: '20px', cursor: 'pointer', transition: 'all 0.2s', display: 'inline-block' }}
+    onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.color = theme.primary; }}
+    onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.color = theme.text; }}
   >
     <FaLinkedinIn />
-  </motion.a>
-  <motion.a 
+  </a>
+  <a 
     href="https://www.facebook.com/profile.php?id=61575472993394"
     target="_blank"
     rel="noreferrer"
-    whileHover={{ y: -3, color: theme.primary }}
-    style={{ color: theme.text, fontSize: '20px', cursor: 'pointer', transition: 'color 0.2s', marginLeft: 12 }}
+    style={{ color: theme.text, fontSize: '20px', cursor: 'pointer', transition: 'all 0.2s', marginLeft: 12, display: 'inline-block' }}
+    onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.color = theme.primary; }}
+    onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.color = theme.text; }}
   >
     <FaFacebookF />
-  </motion.a>
+  </a>
 </div>
       </div>
 
@@ -546,10 +549,11 @@ useEffect(() => {
         </h4>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
           {footerCategories.map(cat => (
-            <motion.button
+            <button
               key={cat}
-              whileHover={isSmallScreen ? undefined : { x: 5, color: theme.primary }}
-                onClick={() => {
+              onMouseEnter={(e) => { if (!isSmallScreen) { e.currentTarget.style.transform = 'translateX(5px)'; e.currentTarget.style.color = theme.primary; } }}
+              onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.color = theme.text; }}
+              onClick={() => {
                 onNav?.({ name: 'all', category: cat });
                 scrollToTop();
               }}
@@ -568,7 +572,7 @@ useEffect(() => {
               }}
             >
               {cat}
-            </motion.button>
+            </button>
           ))}
         </div>
       </div>
@@ -634,10 +638,12 @@ useEffect(() => {
         ))}
 
         {/* SCROLL TO TOP (MATCHING REFERENCE CIRCLE) */}
-        <motion.button
+        <button
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          whileHover={{ scale: 1.1, backgroundColor: theme.primary, color: theme.white }}
-          whileTap={{ scale: 0.9 }}
+          onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.1)'; e.currentTarget.style.backgroundColor = theme.primary; e.currentTarget.style.color = theme.white; }}
+          onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = theme.primary; }}
+          onMouseDown={(e) => (e.currentTarget.style.transform = 'scale(0.9)')}
+          onMouseUp={(e) => (e.currentTarget.style.transform = 'scale(1.1)')}
           style={{
             width: isSmallScreen ? 44 : 48,
             height: isSmallScreen ? 44 : 48,
@@ -655,7 +661,7 @@ useEffect(() => {
           <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5">
             <path d="M8 12V4M4 8l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        </motion.button>
+        </button>
       </div>
     </div>
   </div>
@@ -693,15 +699,14 @@ function ThemeToggle() {
       }}
       aria-label="Toggle dark mode"
     >
-      <motion.div
+      <div
         style={{
           width: 24,
           height: 24,
           borderRadius: '50%',
           background: isDark ? darkTheme.primary : lightTheme.white,
+          transition: 'all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
         }}
-        layout
-        transition={spring}
       />
     </div>
   );

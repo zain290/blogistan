@@ -1,6 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { FileText, Clock } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useContext } from 'react';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { IoHeart } from 'react-icons/io5';
@@ -229,8 +228,9 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                 alignItems: 'center',
               }}
             >
-          <motion.button 
-            whileHover={{ scale: 1.05 }} 
+          <button 
+            onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.05)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; }}
             onClick={() => {
               setCategoryLoading(true);
               setSelectedCategory(null);
@@ -242,18 +242,20 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
               color: !selectedCategory ? theme.white : theme.blackMuted,
               flexShrink: 0,
-              whiteSpace: 'nowrap'
+              whiteSpace: 'nowrap',
+              transition: 'transform 0.2s ease, background 0.3s ease, color 0.3s ease'
             }}
           >
             All
-          </motion.button>
+          </button>
 
           {categories.map((cat) => {
             const isActive = selectedCategory?.toUpperCase() === cat.label.toUpperCase();
             return (
-              <motion.button 
+              <button 
                 key={cat.label} 
-                whileHover={{ scale: 1.05 }} 
+                onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.05)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; }}
                 onClick={() => {
                   setCategoryLoading(true);
                   setSelectedCategory(cat.label);
@@ -264,13 +266,13 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                   border: `1px solid ${isActive ? theme.text : cat.border}`, 
                   cursor: 'pointer', fontSize: isMobile ? 11 : 13, fontWeight: 500, 
                   color: isActive ? theme.white : theme.blackMuted,
-                  transition: 'all 0.3s ease',
+                  transition: 'transform 0.2s ease, background 0.3s ease, color 0.3s ease',
                   flexShrink: 0,
                   whiteSpace: 'nowrap'
                 }}
               >
                 <span style={{ color: isActive ? theme.white : cat.color }}>{cat.icon}</span> {cat.label}
-              </motion.button>
+              </button>
             );
           })}
         </div>
@@ -513,10 +515,11 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
             <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>Related Articles</span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 14 : 20 }}>
               {blogs.slice(0, 3).map((article) => (
-                <motion.div
+                <div
                   key={article.id}
-                  whileHover={{ y: -2 }}
-                  style={{ display: 'flex', gap: isMobile ? 12 : 16, cursor: 'pointer' }}
+                  style={{ display: 'flex', gap: isMobile ? 12 : 16, cursor: 'pointer', transition: 'transform 0.2s ease' }}
+                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.transform = 'none'; }}
                   onClick={() => onPostClick(article.id)}
                 >
                   <div style={{ width: isMobile ? 56 : 70, height: isMobile ? 56 : 70, borderRadius: isMobile ? 8 : 12, overflow: 'hidden', flexShrink: 0 }}>
@@ -532,7 +535,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                     </h5>
                     <p style={{ fontSize: isMobile ? 10 : 12, color: theme.muted }}>Sep 7, 2025</p>
                   </div>
-                </motion.div>
+                </div>
               ))}
             </div>
           </div> */}
@@ -555,9 +558,8 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               {Array.from(new Set(blogs.flatMap(b => (b.seo_data ? b.seo_data.split(',').map(t => t.trim()) : []))))
                 .slice(0, 12)
                 .map((tag) => (
-                  <motion.div
+                  <div
                     key={tag}
-                    whileHover={{ y: -2 }}
                     style={{ 
                       padding: isMobile ? '6px 12px' : '8px 18px',
                       borderRadius: 50,
@@ -574,14 +576,16 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                     onMouseEnter={(e) => {
                       e.currentTarget.style.background = theme.black;
                       e.currentTarget.style.color = theme.white;
+                      e.currentTarget.style.transform = 'translateY(-2px)';
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = theme.whiteONE;
                       e.currentTarget.style.color = theme.blackMuted;
+                      e.currentTarget.style.transform = 'none';
                     }}
                   >
                     {tag}
-                  </motion.div>
+                  </div>
                 ))}
             </div>
           </div> */}
