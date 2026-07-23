@@ -1808,6 +1808,7 @@ app.post('/api/generate', async (req, res) => {
     // Inject initial data to prevent network waterfall
     let initialDataScript = '';
     let preloadTag = '';
+    let skeletonHtml = '';
     try {
       const allBlogs = await getAllBlogs();
       const latestBlogs = allBlogs.slice(0, 8).map((b: any) => ({
@@ -1827,6 +1828,25 @@ app.post('/api/generate', async (req, res) => {
             lcpImage = '/' + lcpImage;
         }
         preloadTag = `<link rel="preload" as="image" href="${lcpImage}" fetchpriority="high" />`;
+        
+        skeletonHtml = `
+<div id="ssr-skeleton" style="position: fixed; inset: 0; z-index: 99999; background: #ffffff; display: flex; flex-direction: column; overflow: hidden; transition: opacity 0.4s ease;">
+  <div style="width: min(1200px, calc(100% - 24px)); height: 70px; margin: 16px auto 0 auto; border-radius: 25px; background: #f5f5f5; border: 1px solid #eaeaea;"></div>
+  <div style="width: min(1200px, calc(100% - 24px)); margin: 40px auto 0 auto; display: flex; gap: 40px;">
+    <div style="flex: 2; width: 100%;">
+      <div style="width: 100%; aspect-ratio: 4/3; border-radius: 24px; overflow: hidden; background: #f5f5f5;">
+        <img src="${lcpImage}" style="width: 100%; height: 100%; object-fit: cover;" fetchpriority="high" decoding="sync" alt="" />
+      </div>
+    </div>
+    <div style="flex: 1; display: none;" id="ssr-sidebar">
+      <div style="width: 100%; height: 250px; border-radius: 24px; background: #f5f5f5;"></div>
+    </div>
+  </div>
+  <style>
+    @media (min-width: 1024px) { #ssr-sidebar { display: block !important; } }
+  </style>
+</div>
+        `;
       }
     } catch (e) {
       console.error('[SEO] Error injecting initial blogs:', e);
@@ -1840,6 +1860,7 @@ app.post('/api/generate', async (req, res) => {
     
     if (preloadTag) html = html.replace('</head>', `  ${preloadTag}\n</head>`);
     if (initialDataScript) html = html.replace('</body>', `  ${initialDataScript}\n</body>`);
+    if (skeletonHtml) html = html.replace('<div id="root"></div>', `<div id="root"></div>\n${skeletonHtml}`);
     
     sendSeoHtml(res, html, canonical);
   });

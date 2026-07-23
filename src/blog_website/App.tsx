@@ -221,6 +221,18 @@ useEffect(() => {
   };
 }, []);
 
+// Remove SSR Skeleton once React mounts
+useEffect(() => {
+  const skeleton = document.getElementById('ssr-skeleton');
+  if (skeleton) {
+    // Slight delay to ensure React has fully painted underneath
+    setTimeout(() => {
+      skeleton.style.opacity = '0';
+      setTimeout(() => skeleton.remove(), 400);
+    }, 100);
+  }
+}, []);
+
   useEffect(() => {
     const onScroll = () => {
       const next = window.scrollY > 10;
