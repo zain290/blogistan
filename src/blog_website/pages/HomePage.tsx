@@ -502,6 +502,8 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                     <img 
                       src={getImageSrc(latestPosts[activeFeaturedIndex].image_url)} 
                       alt={latestPosts[activeFeaturedIndex].topic}
+                      width="1200"
+                      height="675"
                       loading="lazy"
                       decoding="async"
                       onError={handleImageError}

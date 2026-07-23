@@ -393,6 +393,8 @@ We believe in the power of collaboration, using our AI agent ForMe Ai to draft i
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).src = "/images/images.png";
                     }}
+                    width="44"
+                    height="44"
                     style={{
                       width: isMobile ? 32 : 44,
                       height: isMobile ? 32 : 44,

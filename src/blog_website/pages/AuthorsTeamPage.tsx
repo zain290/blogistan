@@ -81,6 +81,8 @@ function AuthorAvatar({ src, fallback, accent, size }: {
     <img
       src={src} alt={fallback}
       onError={() => setFailed(true)}
+      width={size}
+      height={size}
       style={{
         width: size, height: size, borderRadius: '50%',
         objectFit: 'cover', flexShrink: 0,
@@ -498,6 +500,8 @@ export default function AuthorsTeamPage({ onAuthorClick, onPostClick }: AuthorsT
                     <div style={{ position: 'relative', aspectRatio: '16/10', overflow: 'hidden', background: theme.whiteAlt }}>
                       <img
                         src={getImg(post.image_url)} alt={post.topic}
+                        width="800"
+                        height="500"
                         style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.4s ease' }}
                         onError={onImgErr}
                         onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.05)')}

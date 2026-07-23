@@ -319,6 +319,8 @@ useSeoHead(post ? { type: 'post', post } : null);
                   <img
                     src={getImageSrc(post.image_url)}
                     alt={post.topic}
+                    width="1200"
+                    height="675"
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     onError={handleImageError}
                   />
@@ -727,6 +729,8 @@ useSeoHead(post ? { type: 'post', post } : null);
                     <img 
                       src={getImageSrc(featured[activeFeaturedIndex].image_url)} 
                       alt="Featured" 
+                      width="800"
+                      height="450"
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                       onError={handleImageError}
                     />
@@ -809,6 +813,8 @@ useSeoHead(post ? { type: 'post', post } : null);
                   <img 
                     src={getImageSrc(blog.image_url)} 
                     alt={blog.topic} 
+                    width="800"
+                    height="500"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                     onError={handleImageError}
                   />

@@ -134,6 +134,8 @@ function AuthorAvatar({
       src={src}
       alt={fallback}
       onError={() => setFailed(true)}
+      width={size}
+      height={size}
       style={{
         width: size,
         height: size,
@@ -733,6 +735,8 @@ export default function AuthorPage({ slug, onPostClick }: AuthorPageProps) {
                     src={getImg(post.image_url)}
                     alt={post.topic}
                     onError={onImgErr}
+                    width="800"
+                    height="500"
                     style={{
                       width: '100%',
                       height: '100%',

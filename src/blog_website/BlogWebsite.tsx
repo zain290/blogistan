@@ -1,15 +1,45 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
 import BlogLayout, { Route } from './App';
-import HomePage from './pages/HomePage';
-import AllPostsPage from './pages/AllPostsPage';
-import PostPage from './pages/PostPage';
-import AboutPage from './pages/AboutPage';
-import ContactPage from './pages/ContactPage';
-import PrivacyPage from './pages/PrivacyPage';
-import DisclaimerPage from './pages/DisclaimerPage';
-import FeedbackPage from './pages/FeedbackPage';
-import AuthorPage from './pages/AuthorPage';
-import AuthorsTeamPage from './pages/AuthorsTeamPage';
+
+// ── Code-split every page so only the current page's JS is downloaded ──────────
+const HomePage        = lazy(() => import('./pages/HomePage'));
+const AllPostsPage    = lazy(() => import('./pages/AllPostsPage'));
+const PostPage        = lazy(() => import('./pages/PostPage'));
+const AboutPage       = lazy(() => import('./pages/AboutPage'));
+const ContactPage     = lazy(() => import('./pages/ContactPage'));
+const PrivacyPage     = lazy(() => import('./pages/PrivacyPage'));
+const DisclaimerPage  = lazy(() => import('./pages/DisclaimerPage'));
+const FeedbackPage    = lazy(() => import('./pages/FeedbackPage'));
+const AuthorPage      = lazy(() => import('./pages/AuthorPage'));
+const AuthorsTeamPage = lazy(() => import('./pages/AuthorsTeamPage'));
+
+/** Full-page loading spinner shown while a lazy chunk is being fetched */
+function PageLoader() {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: '60vh',
+        width: '100%',
+      }}
+      aria-label="Loading page…"
+    >
+      <div
+        style={{
+          width: 40,
+          height: 40,
+          borderRadius: '50%',
+          border: '3px solid rgba(0,0,0,0.10)',
+          borderTopColor: '#E8391D',
+          animation: 'page-spin 0.75s linear infinite',
+        }}
+      />
+      <style>{`@keyframes page-spin { to { transform: rotate(360deg); } }`}</style>
+    </div>
+  );
+}
 
 function parsePath(): Route {
   const fullPath = window.location.pathname;
@@ -133,7 +163,9 @@ export default function BlogWebsite() {
 
   return (
     <BlogLayout onNav={(r) => navigateTo(r)} currentRoute={route}>
-      {renderPage()}
+      <Suspense fallback={<PageLoader />}>
+        {renderPage()}
+      </Suspense>
     </BlogLayout>
   );
 }

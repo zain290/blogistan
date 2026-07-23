@@ -367,6 +367,8 @@ useEffect(() => {
     <img
       src="/images/favicon.png"
       alt="Blogistan logo"
+      width="36"
+      height="36"
       style={{
         width: isSmallScreen ? 32 : 36,
         height: isSmallScreen ? 32 : 36,
@@ -486,10 +488,11 @@ useEffect(() => {
             <img
                   src="/images/favicon.png"
                   alt="Blogistan logo"
+                  width="32"
+                  height="32"
                   style={{
                     width: isSmallScreen ? 28 : 32,
                     height: isSmallScreen ? 28 : 32,
-                    
                     objectFit: 'contain',
                   }}
                 />
