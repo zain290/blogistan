@@ -1,6 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { FileText, Clock } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useContext } from 'react';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { IoHeart } from 'react-icons/io5';
@@ -171,7 +170,6 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
   }, [selectedCategory, sortedBlogs]);
 
   const latestPosts = useMemo(() => sortedBlogs.slice(0, 3), [sortedBlogs]);
-  const reduceMotion = blogs.length > 24;
   if (loading || categoryLoading) {
     return <LottieLoader kind="default" size={500} />;
   }
@@ -188,6 +186,8 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
         {/* HERO SECTION CATEGORIES */}
         <style>{`
           .category-scroll::-webkit-scrollbar { display: none; }
+          @keyframes card-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+          @keyframes latest-fade-in { from { opacity:0; } to { opacity:1; } }
         `}</style>
         <div
               className="category-scroll"
@@ -295,148 +295,80 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
               gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', 
               gap: isMobile ? 20 : 32 
             }}>
-              {reduceMotion ? (
-                filteredBlogs.map((b) => (
-                  <div 
-                    key={b.id} 
-                    style={{ cursor: 'pointer' }} 
-                    onClick={() => onPostClick(b.id, b.slug)}
-                  >
-                    <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 20 }}>
-                      <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      <div style={{ 
-                        position: 'absolute', 
-                        top: isMobile ? 10 : 16, 
-                        left: isMobile ? 10 : 16, 
-                        display: 'flex', 
-                        flexWrap: 'wrap', 
-                        gap: 6,
-                        zIndex: 10 
-                      }}>
-                        {b.category ? b.category.split(',').map((cat, index) => {
-                          const displayLabel = normalizeCategory(cat);
-                          return (
-                            <span 
-                              key={`${b.id}-${index}`}
-                              style={{ 
-                                background: theme.blackAlpha,
-                                backdropFilter: 'blur(4px)',
-                                padding: isMobile ? '3px 8px' : '5px 12px', 
-                                borderRadius: 100, 
-                                fontSize: isMobile ? 8 : 10, 
-                                fontWeight: 500, 
-                                color: theme.white, 
-                                letterSpacing: '0.05em',
-                                boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-                              }}
-                            >
-                              {displayLabel}
-                            </span>
-                          );
-                        }) : (
-                          <span style={{ 
-                            background: theme.blackAlpha, 
-                            padding: '5px 12px', 
-                            borderRadius: 100, 
-                            fontSize: 10, 
-                            fontWeight: 500, 
-                            color: theme.white,
-                            backdropFilter: 'blur(4px)',
-                          }}>
-                            GENERAL
+              {filteredBlogs.map((b, i) => (
+                <div
+                  key={b.id}
+                  style={{
+                    cursor: 'pointer',
+                    animation: `card-in 0.3s ease both`,
+                    animationDelay: `${Math.min(i * 40, 200)}ms`,
+                    transition: 'transform 0.2s ease',
+                  }}
+                  onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-5px)'; }}
+                  onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)'; }}
+                  onClick={() => onPostClick(b.id, b.slug)}
+                >
+                  <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 20 }}>
+                    <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <div style={{
+                      position: 'absolute',
+                      top: isMobile ? 10 : 16,
+                      left: isMobile ? 10 : 16,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 6,
+                      zIndex: 10
+                    }}>
+                      {b.category ? b.category.split(',').map((cat, index) => {
+                        const displayLabel = normalizeCategory(cat);
+                        return (
+                          <span
+                            key={`${b.id}-${index}`}
+                            style={{
+                              background: theme.blackAlpha,
+                              backdropFilter: 'blur(4px)',
+                              padding: isMobile ? '3px 8px' : '5px 12px',
+                              borderRadius: 100,
+                              fontSize: isMobile ? 8 : 10,
+                              fontWeight: 500,
+                              color: theme.white,
+                              letterSpacing: '0.05em',
+                              boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+                            }}
+                          >
+                            {displayLabel}
                           </span>
-                        )}
-                      </div>
-                      <div style={{ position: 'absolute', bottom: isMobile ? 10 : 16, right: isMobile ? 10 : 16, background: theme.blackAlpha, color: theme.white, padding: isMobile ? '4px 8px' : '6px 12px', borderRadius: 100, fontSize: isMobile ? 9 : 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)' }}>
-                        <Clock size={isMobile ? 10 : 14} /> 3 MIN
-                      </div>
+                        );
+                      }) : (
+                        <span style={{
+                          background: theme.blackAlpha,
+                          padding: '5px 12px',
+                          borderRadius: 100,
+                          fontSize: 10,
+                          fontWeight: 500,
+                          color: theme.white,
+                          backdropFilter: 'blur(4px)',
+                        }}>
+                          GENERAL
+                        </span>
+                      )}
                     </div>
-                    <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
-<p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
-                        Zahid on {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </p>
-                      <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
-                        <IoHeart size={14} /> {b.likes ?? 0}
-                      </span>
+                    <div style={{ position: 'absolute', bottom: isMobile ? 10 : 16, right: isMobile ? 10 : 16, background: theme.blackAlpha, color: theme.white, padding: isMobile ? '4px 8px' : '6px 12px', borderRadius: 100, fontSize: isMobile ? 9 : 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)' }}>
+                      <Clock size={isMobile ? 10 : 14} /> 3 MIN
                     </div>
                   </div>
-                ))
-              ) : (
-                <AnimatePresence mode="popLayout">
-                  {filteredBlogs.map((b) => (
-                    <motion.div 
-                      layout
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.9 }}
-                      key={b.id} 
-                      whileHover={{ y: -5 }} 
-                      style={{ cursor: 'pointer' }} 
-                      onClick={() => onPostClick(b.id, b.slug)}
-                    >
-                      <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 20 }}>
-                        <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        <div style={{ 
-                          position: 'absolute', 
-                          top: isMobile ? 10 : 16, 
-                          left: isMobile ? 10 : 16, 
-                          display: 'flex', 
-                          flexWrap: 'wrap', 
-                          gap: 6,
-                          zIndex: 10 
-                        }}>
-                          {b.category ? b.category.split(',').map((cat, index) => {
-                            const displayLabel = normalizeCategory(cat);
-                            return (
-                              <span 
-                                key={`${b.id}-${index}`}
-                                style={{ 
-                                  background: theme.blackAlpha,
-                                  backdropFilter: 'blur(4px)',
-                                  padding: isMobile ? '3px 8px' : '5px 12px', 
-                                  borderRadius: 100, 
-                                  fontSize: isMobile ? 8 : 10, 
-                                  fontWeight: 500, 
-                                  color: theme.white, 
-                                  letterSpacing: '0.05em',
-                                  boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-                                }}
-                              >
-                                {displayLabel}
-                              </span>
-                            );
-                          }) : (
-                            <span style={{ 
-                              background: theme.blackAlpha, 
-                              padding: '5px 12px', 
-                              borderRadius: 100, 
-                              fontSize: 10, 
-                              fontWeight: 500, 
-                              color: theme.white,
-                              backdropFilter: 'blur(4px)',
-                            }}>
-                              GENERAL
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ position: 'absolute', bottom: isMobile ? 10 : 16, right: isMobile ? 10 : 16, background: theme.blackAlpha, color: theme.white, padding: isMobile ? '4px 8px' : '6px 12px', borderRadius: 100, fontSize: isMobile ? 9 : 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, backdropFilter: 'blur(4px)' }}>
-                          <Clock size={isMobile ? 10 : 14} /> 3 MIN
-                        </div>
-                      </div>
-                      <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
-                        <p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
-                          Zahid on {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                        </p>
-                        <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
-                          <IoHeart size={14} /> {b.likes ?? 0}
-                        </span>
-                      </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              )}
+                  <h3 style={{ fontSize: isMobile ? 18 : 22, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 8 : 12, color: theme.text }}>{b.topic}</h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
+                    <p style={{ fontSize: isMobile ? 12 : 14, color: theme.muted, fontWeight: 500, margin: 0 }}>
+                      Zahid on {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </p>
+                    <span style={{ fontSize: isMobile ? 11 : 12, color: '#FF2D55', display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+                      <IoHeart size={14} /> {b.likes ?? 0}
+                    </span>
+                  </div>
+                </div>
+              ))}
+
             </div>
           )}
         </section>
