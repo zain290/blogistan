@@ -1804,11 +1804,43 @@ app.post('/api/generate', async (req, res) => {
     const canonical = `${BASE_SITE_URL}/`;
     const pageSeo = STATIC_PAGE_SEO['/'];
     let html = await getHtmlTemplate(req.url);
+    
+    // Inject initial data to prevent network waterfall
+    let initialDataScript = '';
+    let preloadTag = '';
+    try {
+      const allBlogs = await getAllBlogs();
+      const latestBlogs = allBlogs.slice(0, 8).map((b: any) => ({
+        id: b.id,
+        topic: b.topic,
+        category: b.category,
+        image_url: b.image_url,
+        created_at: b.created_at,
+        likes: b.likes ?? 0,
+      }));
+      
+      initialDataScript = `<script>window.__INITIAL_BLOGS__ = ${JSON.stringify(latestBlogs).replace(/</g, '\\u003c')};</script>`;
+      
+      if (latestBlogs.length > 0 && latestBlogs[0].image_url) {
+        let lcpImage = latestBlogs[0].image_url;
+        if (!lcpImage.startsWith('http') && !lcpImage.startsWith('/')) {
+            lcpImage = '/' + lcpImage;
+        }
+        preloadTag = `<link rel="preload" as="image" href="${lcpImage}" fetchpriority="high" />`;
+      }
+    } catch (e) {
+      console.error('[SEO] Error injecting initial blogs:', e);
+    }
+    
     html = injectSeoMeta(html, {
       title: pageSeo!.title,
       description: pageSeo!.description,
       canonical,
     });
+    
+    if (preloadTag) html = html.replace('</head>', `  ${preloadTag}\n</head>`);
+    if (initialDataScript) html = html.replace('</body>', `  ${initialDataScript}\n</body>`);
+    
     sendSeoHtml(res, html, canonical);
   });
 

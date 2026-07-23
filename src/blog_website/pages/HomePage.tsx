@@ -89,10 +89,16 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     let mounted = true;
     (async () => {
       try {
-        const res = await fetch('/api/blogs?fields=card&limit=8');
-        if (!res.ok) throw new Error('Failed to load blogs');
-        const data = await res.json();
-        if (mounted) setBlogs(data || []);
+        if (typeof window !== 'undefined' && (window as any).__INITIAL_BLOGS__) {
+          if (mounted) setBlogs((window as any).__INITIAL_BLOGS__);
+          // Only use it once, then clear it so subsequent navigations re-fetch
+          (window as any).__INITIAL_BLOGS__ = null;
+        } else {
+          const res = await fetch('/api/blogs?fields=card&limit=8');
+          if (!res.ok) throw new Error('Failed to load blogs');
+          const data = await res.json();
+          if (mounted) setBlogs(data || []);
+        }
       } catch (e) {
         console.error(e);
       } finally {
@@ -310,7 +316,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                   onClick={() => onPostClick(b.id, b.slug)}
                 >
                   <div style={{ position: 'relative', borderRadius: isMobile ? 16 : 24, overflow: 'hidden', aspectRatio: '16/10', marginBottom: isMobile ? 12 : 20 }}>
-                    <img src={getImageSrc(b.image_url)} alt={b.topic} loading="lazy" decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={getImageSrc(b.image_url)} alt={b.topic} loading={i < 2 ? "eager" : "lazy"} fetchpriority={i < 2 ? "high" : "auto"} decoding="async" onError={handleImageError} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     <div style={{
                       position: 'absolute',
                       top: isMobile ? 10 : 16,
@@ -429,7 +435,8 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
                     alt={latestPosts[activeFeaturedIndex].topic}
                     width="640"
                     height="480"
-                    loading="lazy"
+                    loading="eager"
+                    fetchpriority="high"
                     decoding="async"
                     onError={handleImageError}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }} 

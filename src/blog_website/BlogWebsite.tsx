@@ -2,7 +2,7 @@ import React, { useEffect, useState, lazy, Suspense } from 'react';
 import BlogLayout, { Route } from './App';
 
 // ── Code-split every page so only the current page's JS is downloaded ──────────
-const HomePage        = lazy(() => import('./pages/HomePage'));
+import HomePage from './pages/HomePage';
 const AllPostsPage    = lazy(() => import('./pages/AllPostsPage'));
 const PostPage        = lazy(() => import('./pages/PostPage'));
 const AboutPage       = lazy(() => import('./pages/AboutPage'));
