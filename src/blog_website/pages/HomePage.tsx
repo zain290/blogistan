@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { FileText, Clock } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useContext } from 'react';
 import { FaLinkedinIn, FaFacebookF } from 'react-icons/fa';
 import { IoHeart } from 'react-icons/io5';
@@ -180,11 +180,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
     <div style={{ paddingTop: isMobile ? 20 : 20, paddingBottom: isMobile ? 10 : 20, paddingLeft: isMobile ? 16 : 0, paddingRight: isMobile ? 16 : 0 }}>
       
       {/* HERO SECTION */}
-      <motion.section 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        style={{ textAlign: 'center', marginBottom: isMobile ? 10 : 20, padding: isMobile ? '20px 0' : '20px 0' }}
-      >
+      <section style={{ textAlign: 'center', marginBottom: isMobile ? 10 : 20, padding: isMobile ? '20px 0' : '20px 0' }}>
         <h1 style={{ fontSize: 'clamp(24px, 4vw, 54px)', fontWeight: 600, color: theme.text, maxWidth: isMobile ? '100%' : 900, margin: '0 auto 16px', letterSpacing: '-0.03em', padding: isMobile ? '0 10px' : '0' }}>
           <span style={{ color: theme.primary }}>Deep Insights:</span> Tales of Technology, Business and Success.
         </h1>
@@ -271,7 +267,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
             );
           })}
         </div>
-      </motion.section>
+      </section>
 
       <div style={{ marginBottom: isMobile ? 12 : 20 }}>
         <AdPlaceholder height={isMobile ? 100 : 120} label="Top Banner Ad" />
@@ -451,7 +447,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
           <div style={{ background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, padding: isMobile ? 20 : 32, marginBottom: isMobile ? 24 : 40 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: theme.muted, letterSpacing: 1, textTransform: 'uppercase', display: 'block', marginBottom: isMobile ? 14 : 20 }}>About</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 16, marginBottom: isMobile ? 14 : 20 }}>
-              <img src="/images/favicon.png" alt="Forme" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
+              <img src="/images/favicon.png" alt="Forme" width="44" height="44" style={{ width: isMobile ? 32 : 44, height: isMobile ? 32 : 44, borderRadius: '50%', objectFit: 'cover' }} />
               <div>
                 <h4 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 500, marginBottom: 2 }}>Zahid</h4>
                 <p style={{ fontSize: 12, fontWeight: 500, color: theme.muted, textTransform: 'uppercase' }}>Blogger</p>
@@ -487,39 +483,34 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
             </span>
 
             <div style={{ position: 'relative', width: '100%', aspectRatio: '4/3', borderRadius: isMobile ? 16 : 24, overflow: 'hidden' }}>
-              <AnimatePresence mode='wait'>
-                {latestPosts.length > 0 && (
-                  <motion.div
-                    key={latestPosts[activeFeaturedIndex].id}
-                    initial={{ opacity: 0, scale: 1.05 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.6, ease: "easeOut" }}
-                    onClick={() => onPostClick(latestPosts[activeFeaturedIndex].id, latestPosts[activeFeaturedIndex].slug)}
-                    style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
-                  >
-                    <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(to top, ${latestOverlay}, transparent)`, zIndex: 1 }} />
-                    <img 
-                      src={getImageSrc(latestPosts[activeFeaturedIndex].image_url)} 
-                      alt={latestPosts[activeFeaturedIndex].topic}
-                      width="1200"
-                      height="675"
-                      loading="lazy"
-                      decoding="async"
-                      onError={handleImageError}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
-                    />
-                    <div style={{ position: 'absolute', bottom: isMobile ? 20 : 40, left: isMobile ? 16 : 30, right: isMobile ? 16 : 30, zIndex: 2, color: theme.latest }}>
-                      <h4 style={{ fontSize: isMobile ? 16 : 24, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 6 : 12 }}>
-                        {latestPosts[activeFeaturedIndex].topic}
-                      </h4>
-                      <p style={{ fontSize: isMobile ? 11 : 14, fontWeight: 500, opacity: 0.9 }}>
-                        {new Date(latestPosts[activeFeaturedIndex].created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </p>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <style>{`@keyframes latest-fade-in { from { opacity:0; } to { opacity:1; } }`}</style>
+              {latestPosts.length > 0 && (
+                <div
+                  key={latestPosts[activeFeaturedIndex].id}
+                  onClick={() => onPostClick(latestPosts[activeFeaturedIndex].id, latestPosts[activeFeaturedIndex].slug)}
+                  style={{ position: 'absolute', inset: 0, cursor: 'pointer', animation: 'latest-fade-in 0.5s ease' }}
+                >
+                  <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(to top, ${latestOverlay}, transparent)`, zIndex: 1 }} />
+                  <img 
+                    src={getImageSrc(latestPosts[activeFeaturedIndex].image_url)} 
+                    alt={latestPosts[activeFeaturedIndex].topic}
+                    width="640"
+                    height="480"
+                    loading="lazy"
+                    decoding="async"
+                    onError={handleImageError}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                  />
+                  <div style={{ position: 'absolute', bottom: isMobile ? 20 : 40, left: isMobile ? 16 : 30, right: isMobile ? 16 : 30, zIndex: 2, color: theme.latest }}>
+                    <h4 style={{ fontSize: isMobile ? 16 : 24, fontWeight: 600, lineHeight: 1.2, marginBottom: isMobile ? 6 : 12 }}>
+                      {latestPosts[activeFeaturedIndex].topic}
+                    </h4>
+                    <p style={{ fontSize: isMobile ? 11 : 14, fontWeight: 500, opacity: 0.9 }}>
+                      {new Date(latestPosts[activeFeaturedIndex].created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Navigation Dots */}
@@ -554,25 +545,24 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0, padding: isMobile ? 20 : 30, background: theme.whiteAlt, borderRadius: isMobile ? 16 : 24, overflow: 'hidden' }}>
                 {['Fav', 'History', 'Business', 'Sports', 'News', 'Education', 'Tech', 'Trends', 'Norms'].map((cat) => (
-                  <motion.div
+                  <div
                     key={cat}
-                    whileHover={{ x: 5 }}
                     style={{ 
                       fontSize: isMobile ? 14 : 15, 
                       fontWeight: 500, 
                       color: theme.blackMuted, 
                       cursor: 'pointer',
-                      transition: 'color 0.3s ease',
+                      transition: 'color 0.2s ease, padding-left 0.2s ease',
                       display: 'flex',
                       alignItems: 'center',
                       padding: '8px 10px'
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = theme.primary)}
-                    onMouseLeave={(e) => (e.currentTarget.style.color = theme.blackMuted)}
+                    onMouseEnter={(e) => { e.currentTarget.style.color = theme.primary; e.currentTarget.style.paddingLeft = '18px'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.color = theme.blackMuted; e.currentTarget.style.paddingLeft = '10px'; }}
                     onClick={() => onCategorySelect?.(cat)}
                   >
                     {cat}
-                  </motion.div>
+                  </div>
                 ))}
               </div>
             </div>
@@ -668,9 +658,7 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
         marginTop: isMobile ? 40 : 60,
         gap: 20 
       }}>
-        <motion.button
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
+        <button
           style={{
             padding: isMobile ? '10px 24px' : '12px 32px',
             borderRadius: 100,
@@ -683,20 +671,16 @@ export default function HomePage({ onPostClick, onViewAll, onCategorySelect }: H
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            transition: 'background 0.3s ease, box-shadow 0.3s ease',
+            transition: 'background 0.2s ease, transform 0.15s ease',
             boxShadow: theme.shadowNavActive
           }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = theme.primary;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = theme.text;
-          }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = theme.primary; e.currentTarget.style.transform = 'scale(1.05)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = theme.text; e.currentTarget.style.transform = 'scale(1)'; }}
           onClick={() => onViewAll && onViewAll()}
         >
           View All Posts
           <span style={{ fontSize: 18 }}>&rarr;</span>
-        </motion.button>
+        </button>
       </div>
     </div>
   );

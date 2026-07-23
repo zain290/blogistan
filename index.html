@@ -5,6 +5,8 @@
     <link rel="icon" type="image/png" href="/images/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="msvalidate.01" content="2B56C3A8F4EF5721598A4455BFD6B632" />
+    <!-- ─── Preload LCP image (logo shown above-the-fold on every page) ──── -->
+    <link rel="preload" href="/images/favicon.png" as="image" fetchpriority="high" />
     <!-- ─── Primary SEO ──────────────────────────────────────────────────── -->
     <title>Blogistan — Educational Tech & Global Trends</title>
     <meta name="description" content="Blogistan is your go-to source for educational technology, AI insights, and global trends. Expert articles by Zahid, reviewed by Zain." />
@@ -28,14 +30,15 @@
     <meta name="twitter:description" content="Blogistan is your go-to source for educational technology, AI insights, and global trends." />
     <meta name="twitter:image"       content="https://blogistan.zemz.pro/images/favicon.png" />
 
-    <!-- ─── Google tag (gtag.js) ────────────────────────────────────────── -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-30GKMPZHQH"></script>
+    <!-- ─── Google tag (gtag.js) — deferred so it never blocks rendering ── -->
     <script>
+      // Queue gtag calls before the async script loads
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      gtag('config', 'G-30GKMPZHQH');
+      gtag('config', 'G-30GKMPZHQH', { 'send_page_view': false });
     </script>
+    <script defer src="https://www.googletagmanager.com/gtag/js?id=G-30GKMPZHQH" onload="gtag('event','page_view')"></script>
 
     <!-- ─── Schema: Organization (tells Google the brand name) ──────────── -->
     <script type="application/ld+json">
@@ -113,10 +116,15 @@
     ]
     </script>
 
-    <!-- ─── Fonts ─────────────────────────────────────────────────────────── -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- ─── Fonts — non-blocking preload strategy ───────────────────────── -->
+    <!-- DNS prefetch for 3rd-party origins used at runtime -->
+    <link rel="dns-prefetch" href="https://unpkg.com" />
+    <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Load font CSS async; noscript fallback ensures it still loads without JS -->
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;0,9..40,900&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;0,9..40,900&display=swap" rel="stylesheet" /></noscript>
 </head>
 <body>
     <div id="root"></div>

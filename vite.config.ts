@@ -25,6 +25,12 @@ export default defineConfig(({mode}) => {
       port: 3000,
     },
     build: {
+      // Target modern browsers to eliminate unnecessary polyfills
+      target: ['es2020', 'chrome80', 'firefox80', 'safari14'],
+      // Minify with esbuild (faster) — terser savings are marginal for this stack
+      minify: 'esbuild',
+      cssMinify: true,
+      reportCompressedSize: false,
       // Raise the inline-asset threshold so tiny files aren't inlined into JS
       assetsInlineLimit: 4096,
       rollupOptions: {

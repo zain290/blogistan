@@ -1,5 +1,5 @@
 import React, { useState, useEffect, createContext, useContext } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { FaLinkedinIn, FaFacebookF, FaMapMarkerAlt, FaEnvelope, FaPhoneAlt } from 'react-icons/fa';
 
 
@@ -250,7 +250,6 @@ useEffect(() => {
         color: theme.text,
         minHeight: '100vh',
         fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif",
-        transition: 'background 0.4s, color 0.4s',
       }}
     >
       {/* ── GLASSMORPHIC HEADER ── */}
@@ -268,34 +267,32 @@ useEffect(() => {
   }}
 >
 
-       <AnimatePresence>
-  {isMobile && menuOpen && (
-    <motion.div
-      initial={{ opacity: 0, y: -20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      style={{
-        position: 'fixed',
-        top: isSmallScreen ? 74 : 98, // Adjusted for smaller header height
-        left: '12px', // Use fixed padding instead of 50% to prevent overflow
-        right: '12px',
-        width: 'calc(100% - 24px)', // Force strict width containment
-        background: theme.HEADERbg,
-        backdropFilter: 'blur(30px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(30px) saturate(180%)',
-        borderRadius: isSmallScreen ? 18 : 24,
-        padding: isSmallScreen ? '12px' : '16px',
-        border: `1px solid ${theme.headerborder}`,
-        boxShadow: '0 20px 40px rgba(0,0,0,0.1)',
-        zIndex: 99,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 4,
-        boxSizing: 'border-box', // Critical for responsiveness
-        overflow: 'hidden'
-      }}
-    >
+      {/* Mobile dropdown menu — CSS transition, zero JS animation overhead */}
+      {isMobile && menuOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            top: isSmallScreen ? 74 : 98,
+            left: '12px',
+            right: '12px',
+            width: 'calc(100% - 24px)',
+            background: theme.HEADERbg,
+            backdropFilter: 'blur(30px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(30px) saturate(180%)',
+            borderRadius: isSmallScreen ? 18 : 24,
+            padding: isSmallScreen ? '12px' : '16px',
+            border: `1px solid ${theme.headerborder}`,
+            boxShadow: '0 20px 40px rgba(0,0,0,0.1)',
+            zIndex: 99,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+            boxSizing: 'border-box',
+            overflow: 'hidden',
+            animation: 'menu-slide-in 0.25s ease',
+          }}
+        >
+          <style>{`@keyframes menu-slide-in { from { opacity:0; transform:translateY(-12px); } to { opacity:1; transform:translateY(0); } }`}</style>
       {['Home', 'Blog', 'About', 'Contact'].map((label) => (
         <button
           key={label}
@@ -327,13 +324,9 @@ useEffect(() => {
         <span style={{ color: theme.muted, fontSize: 14 }}>Theme</span>
         <ThemeToggle />
       </div>
-    </motion.div>
-  )}
-</AnimatePresence>
-        <motion.header
-  initial={{ y: -70, opacity: 0 }}
-  animate={{ y: 0, opacity: 1 }}
-  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+        </div>
+      )}
+        <header
   style={{
     background: theme.HEADERbg,
     backdropFilter: 'blur(25px) saturate(180%)',
@@ -394,10 +387,9 @@ useEffect(() => {
         const active = route ? isActive(route) : false;
 
         return (
-          <motion.button
+          <button
             key={label}
             onClick={() => { if (route) { onNav?.(route); scrollToTop(); } }}
-            whileHover={{ color: theme.text }}
             style={{
               background: active ? theme.surface : 'transparent',
               border: 'none',
@@ -408,11 +400,11 @@ useEffect(() => {
               fontWeight: active ? 600 : 500,
               fontFamily: "'DM Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif",
               cursor: 'pointer',
-              transition: 'all 0.3s ease',
+              transition: 'color 0.2s ease, background 0.2s ease',
             }}
           >
             {label}
-          </motion.button>
+          </button>
         );
       })}
     </nav>
@@ -434,7 +426,7 @@ useEffect(() => {
       </motion.button>
     )}
   </div>
-</motion.header>
+</header>
       </div>
 
       {/* ── MAIN CONTENT ── */}
@@ -445,17 +437,9 @@ useEffect(() => {
             padding: isSmallScreen ? '0 16px' : '0 24px', // Consistent horizontal gutter
             boxSizing: 'border-box'
           }}>
-        <AnimatePresence mode="wait">
-          <motion.main
-            key={currentRoute?.name ?? 'main'}
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.28, ease: 'easeOut' }}
-          >
+        <main>
             {children}
-          </motion.main>
-        </AnimatePresence>
+          </main>
       </div>
 
      {/* ── SIMPLIFIED MINIMAL FOOTER ── */}

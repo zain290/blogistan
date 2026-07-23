@@ -163,9 +163,16 @@ export default function BlogWebsite() {
 
   return (
     <BlogLayout onNav={(r) => navigateTo(r)} currentRoute={route}>
-      <Suspense fallback={<PageLoader />}>
-        {renderPage()}
-      </Suspense>
+      {/* CSS-based page fade — avoids Framer Motion on every navigation */}
+      <style>{`
+        @keyframes pg-fade-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .page-enter { animation: pg-fade-in 0.25s ease; }
+      `}</style>
+      <div key={route.name} className="page-enter">
+        <Suspense fallback={<PageLoader />}>
+          {renderPage()}
+        </Suspense>
+      </div>
     </BlogLayout>
   );
 }
