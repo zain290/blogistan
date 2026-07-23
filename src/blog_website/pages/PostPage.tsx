@@ -321,7 +321,7 @@ useSeoHead(post ? { type: 'post', post } : null);
                     alt={post.topic}
                     width="1200"
                     height="675"
-                    fetchpriority="high"
+                    fetchPriority="high"
                     decoding="sync"
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     onError={handleImageError}

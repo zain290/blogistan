@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import dotenv from 'dotenv';
@@ -12,6 +13,7 @@ import { Request, Response } from 'express';
 
 
 // --- FIXED: Ensure .env is loaded correctly relative to this file ---
+// @ts-ignore
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({
@@ -98,7 +100,7 @@ function normalizeFacebookPostInput(raw: any, fallback?: FacebookPost | null): F
   const link = typeof raw.link === 'string' && raw.link.trim() ? raw.link.trim() : (fallback?.link || '');
   const imageUrl = typeof raw.imageUrl === 'string' && raw.imageUrl.trim() ? raw.imageUrl.trim() : fallback?.imageUrl;
   const pageName = typeof raw.pageName === 'string' && raw.pageName.trim() ? raw.pageName.trim() : fallback?.pageName;
-  const uniqueTags = Array.from(new Set(hashtags));
+  const uniqueTags = Array.from(new Set<string>(hashtags));
   if (!text && !link && uniqueTags.length === 0) return fallback ?? null;
   return { text, hashtags: uniqueTags, link, imageUrl, pageName };
 }
@@ -337,6 +339,9 @@ async function storeImageFromBase64(input: string, label: string, kind: "blog" |
 async function startServer() {
   const app = express();
 
+  // Compress all responses (gzip/brotli) to fix the 'Minify JavaScript' / massive payload size issues
+  app.use(compression());
+
   // Redirect the old path to the new root
 app.get('/blog_website', (req: Request, res: Response) => {
   res.redirect(301, 'https://blogistan.zemz.pro/');
@@ -362,8 +367,8 @@ app.get('/blog_website/*', (req: Request, res: Response) => {
     try {
       // 1. Handle Blog Schedules
       const published = await publishDueSchedules(mapScheduleEntryImage);
-      if (published.length > 0) {
-        console.log(`[Scheduler] Moved ${published.length} blog(s) from queue to main table.`);
+      if (published > 0) {
+        console.log(`[Scheduler] Moved ${published} blog(s) from queue to main table.`);
         try {
           await generateSitemap();
         } catch (err) {
@@ -592,7 +597,7 @@ app.use('/ai', (req, res, next) => {
   // Serve uploaded images as public assets
   await ensureAllUploadsDirs();
   console.log(`Uploads directory ready at: ${UPLOADS_ROOT}`);
-  app.use(UPLOADS_PUBLIC_PREFIX, express.static(UPLOADS_ROOT, { maxAge: "7d", fallthrough: false }));
+  app.use(UPLOADS_PUBLIC_PREFIX, express.static(UPLOADS_ROOT, { maxAge: "365d", fallthrough: false }));
 
   // Serve legacy /blogWebsite and /blog_website paths with redirects to root.
   app.get(/^\/blogWebsite(\/.*)?$/, (req, res) => {
@@ -1674,13 +1679,25 @@ app.post('/api/generate', async (req, res) => {
   let vite: Awaited<ReturnType<typeof createViteServer>> | null = null;
   let indexHtmlTemplate = '';
 
-  if (process.env.NODE_ENV !== 'production') {
+  const hasDist = await fs.stat(path.join(distPath, 'index.html')).then(() => true).catch(() => false);
+  const isDev = process.env.NODE_ENV === 'development' || (process.env.NODE_ENV !== 'production' && !hasDist);
+
+  if (isDev) {
+    console.log('[Server] Running in DEVELOPMENT mode (Vite HMR enabled)');
     vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'custom', // 'custom' so we control HTML serving ourselves
     });
   } else {
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        if (filePath.includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+        }
+      }
+    }));
     try {
       indexHtmlTemplate = await fs.readFile(path.join(distPath, 'index.html'), 'utf8');
     } catch (e) {
