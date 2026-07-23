@@ -1735,12 +1735,82 @@ app.post('/api/generate', async (req, res) => {
   app.get('/post/:slug', async (req: Request, res: Response) => {
     try {
       const slug = req.params.slug;
-      const blog = await getBlogBySlug(slug);
+      const blogs = await getAllBlogs();
+      const blog = blogs.find((b: any) => b.slug === slug) || null;
       let html = await getHtmlTemplate(req.url);
 
       if (blog) {
         const seoMeta = buildPostSeoMeta(blog);
         html = injectSeoMeta(html, seoMeta);
+        
+        // Build bundle to prevent CSR waterfall
+        const toExcerpt = (text?: string | null, words: number = 40) => {
+          if (!text) return '';
+          const parts = text.split(/\\s+/);
+          if (parts.length <= words) return text;
+          return parts.slice(0, words).join(' ') + '...';
+        };
+        const toCard = (b: any) => ({
+          id: b.id,
+          slug: b.slug,
+          topic: b.topic,
+          category: b.category,
+          image_url: b.image_url,
+          created_at: b.created_at,
+          likes: b.likes ?? 0,
+          excerpt: toExcerpt(b.content, 24),
+        });
+
+        const latest = blogs.slice(0, 3).map(toCard);
+        const readNext = blogs.filter((b: any) => b.id !== blog.id).slice(0, 3).map(toCard);
+        const selectedCategories = blog.category
+          ? blog.category.split(',').map((c: string) => c.trim().toUpperCase()).filter(Boolean)
+          : [];
+        const related = blogs
+          .filter((b: any) => b.id !== blog.id)
+          .filter((b: any) => {
+            if (!b.category) return false;
+            const cats = b.category.split(',').map((c: string) => c.trim().toUpperCase()).filter(Boolean);
+            return cats.some((c: string) => selectedCategories.includes(c));
+          })
+          .slice(0, 3)
+          .map(toCard);
+
+        const initialBundle = {
+          post: blog,
+          latest,
+          related,
+          readNext
+        };
+        
+        const initialDataScript = `<script>window.__INITIAL_POST_BUNDLE__ = ${JSON.stringify(initialBundle).replace(/</g, '\\u003c')};</script>`;
+        html = html.replace('</body>', `  ${initialDataScript}\n</body>`);
+
+        if (blog.image_url) {
+          let lcpImage = blog.image_url;
+          if (!lcpImage.startsWith('http') && !lcpImage.startsWith('/')) {
+              lcpImage = '/' + lcpImage;
+          }
+          const preloadTag = `<link rel="preload" as="image" href="${lcpImage}" fetchpriority="high" />`;
+          html = html.replace('</head>', `  ${preloadTag}\n</head>`);
+          
+          const skeletonHtml = `
+<div id="ssr-skeleton" style="position: fixed; inset: 0; z-index: 99999; background: #ffffff; display: flex; flex-direction: column; overflow: hidden; transition: opacity 0.4s ease;">
+  <div style="width: min(1200px, calc(100% - 24px)); height: 70px; margin: 16px auto 0 auto; border-radius: 25px; background: #f5f5f5; border: 1px solid #eaeaea;"></div>
+  <div style="width: min(800px, calc(100% - 24px)); margin: 40px auto 0 auto; display: flex; flex-direction: column; gap: 20px; align-items: center;">
+    <div style="width: 100%; aspect-ratio: 16/9; border-radius: 24px; overflow: hidden; background: #f5f5f5; position: relative;">
+      <img src="${lcpImage}" style="width: 100%; height: 100%; object-fit: cover;" fetchpriority="high" decoding="sync" alt="" />
+    </div>
+    <div style="width: 80%; height: 40px; border-radius: 8px; background: #f5f5f5; margin-top: 20px;"></div>
+    <div style="width: 100%; height: 20px; border-radius: 4px; background: #f5f5f5;"></div>
+    <div style="width: 90%; height: 20px; border-radius: 4px; background: #f5f5f5;"></div>
+    <div style="width: 95%; height: 20px; border-radius: 4px; background: #f5f5f5;"></div>
+  </div>
+</div>
+          `;
+          html = html.replace('<div id="root"></div>', `<div id="root"></div>\n${skeletonHtml}`);
+        }
+
         sendSeoHtml(res, html, seoMeta.canonical);
       } else {
         const canonical = `${BASE_SITE_URL}/post/${slug}`;

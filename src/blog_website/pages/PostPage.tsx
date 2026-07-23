@@ -131,10 +131,19 @@ useSeoHead(post ? { type: 'post', post } : null);
 
     const fetchPostData = async () => {
       try {
-        const res = await fetch(`/api/blogs/${postId}/bundle?lists=card`);
-        if (!res.ok) throw new Error(`Failed to load blog bundle: ${res.status}`);
+        let data: any = null;
+        
+        // Use injected SSR data to prevent waterfall
+        // @ts-ignore
+        if (window.__INITIAL_POST_BUNDLE__ && window.__INITIAL_POST_BUNDLE__.post.slug === postId) {
+          // @ts-ignore
+          data = window.__INITIAL_POST_BUNDLE__;
+        } else {
+          const res = await fetch(`/api/blogs/${postId}/bundle?lists=card`);
+          if (!res.ok) throw new Error(`Failed to load blog bundle: ${res.status}`);
+          data = await res.json();
+        }
 
-        const data = await res.json();
         const matchedPost = data?.post || null;
         const latest = Array.isArray(data?.latest) ? data.latest : [];
         const related = Array.isArray(data?.related) ? data.related : [];
@@ -323,6 +332,7 @@ useSeoHead(post ? { type: 'post', post } : null);
                     height="675"
                     fetchPriority="high"
                     decoding="sync"
+                    loading="eager"
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     onError={handleImageError}
                   />
