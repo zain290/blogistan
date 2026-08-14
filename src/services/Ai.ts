@@ -40,7 +40,7 @@ function getAI(): AIClients | null {
   return _ai;
 }
 
-const GROQ_MODEL = "openai/gpt-oss-20b";
+const GROQ_MODEL = "openai/gpt-oss-120b";
 const REPLICATE_MODEL = "black-forest-labs/flux-2-pro";
 
 // ─── Author definitions ────────────────────────────────────────────────────────
@@ -620,7 +620,7 @@ export const generateSEOInsights = async (topic: string): Promise<SEOData> => {
   }
 
   try {
-    console.log("[Groq][SEO] Building model: openai/gpt-oss-20b");
+    console.log("[Groq][SEO] Building model: openai/gpt-oss-120b");
     const searchContext = await tavilySearch(topic, ai.tavilyClient);
     console.log("[Groq][SEO] Model ready. Sending grounded request with tavily search.");
     
