@@ -624,7 +624,12 @@ app.post('/api/generate', async (req, res) => {
   let imageUrl;
   
   // Flag to check if we can actually use the AI
-  const canUseAI = isAdminAuthed(req) && process.env.GEMINI_API_KEY;
+  const canUseAI = isAdminAuthed(req) && Boolean(
+    process.env.GROQ_API_KEY ||
+    process.env.REPLICATE_API_TOKEN ||
+    process.env.TAVILY_API_KEY ||
+    process.env.GEMINI_API_KEY
+  );
 
   try {
     if (canUseAI) {
@@ -646,16 +651,15 @@ app.post('/api/generate', async (req, res) => {
     content = generateContentFallback(topic, seo);
   }
 
-  try {
-    if (canUseAI) {
-      imageUrl = await generateBlogImage(topic, content.title, style);
-    } else {
-      imageUrl = generateImageFallback(topic);
-    }
-  } catch (err) {
-    imageUrl = generateImageFallback(topic);
-  }
+  const slug = slugify(topic);
+  const link = buildBlogLink(req, slug);
 
+  const [imageResult, fbResult] = await Promise.allSettled([
+    canUseAI ? generateBlogImage(topic, content.title, style) : Promise.resolve(generateImageFallback(topic)),
+    generateFacebookPost(topic, content, link),
+  ]);
+
+  imageUrl = imageResult.status === 'fulfilled' ? imageResult.value : generateImageFallback(topic);
   try {
     imageUrl = await storeImageFromBase64(imageUrl, `gen-${topic || "blog"}`, "blog");
   } catch (err) {
@@ -663,16 +667,10 @@ app.post('/api/generate', async (req, res) => {
   }
 
   let facebookPost: FacebookPost | null = null;
-  const slug = slugify(topic);
-  try {
-    const link = buildBlogLink(req, slug);
-    if (canUseAI) {
-      facebookPost = await generateFacebookPost(topic, content, link, imageUrl);
-    } else {
-      facebookPost = await generateFacebookPost(topic, content, link, imageUrl);
-    }
-  } catch (err) {
-    console.warn("Facebook post generation failed; skipping:", err);
+  if (fbResult.status === 'fulfilled') {
+    facebookPost = fbResult.value ? { ...fbResult.value, imageUrl: imageUrl || fbResult.value.imageUrl } : null;
+  } else {
+    console.warn("Facebook post generation failed; skipping:", fbResult.reason);
   }
 
   return res.json({ ...content, imageUrl, facebookPost, slug });

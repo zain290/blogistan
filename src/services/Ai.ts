@@ -40,8 +40,75 @@ function getAI(): AIClients | null {
   return _ai;
 }
 
-const GROQ_MODEL = "openai/gpt-oss-120b";
-const REPLICATE_MODEL = "black-forest-labs/flux-2-pro";
+const GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+] as const;
+
+const REPLICATE_MODELS = [
+  "black-forest-labs/flux-2-pro",
+  "black-forest-labs/flux-1.1-pro",
+  "black-forest-labs/flux-schnell",
+] as const;
+
+type GroqChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+function buildGroqParams(model: string, messages: GroqChatMessage[], maxCompletionTokens: number) {
+  const base: Record<string, any> = {
+    model,
+    messages,
+    max_completion_tokens: maxCompletionTokens,
+  };
+  if (model.startsWith("qwen/")) {
+    // Disable thinking mode on Qwen 3.8 so completion tokens go directly to output
+    base.reasoning_effort = "none";
+  } else if (model.startsWith("openai/gpt-oss-")) {
+    // Keep reasoning concise and hidden so it never starves message.content
+    base.reasoning_effort = "low";
+    base.reasoning_format = "hidden";
+  }
+  return base;
+}
+
+async function createGroqCompletion(
+  client: Groq,
+  messages: GroqChatMessage[],
+  opts: { maxCompletionTokens?: number; logTag?: string } = {}
+): Promise<string> {
+  const maxCompletionTokens = opts.maxCompletionTokens ?? 4096;
+  const tag = opts.logTag || "[Groq]";
+  let lastError: unknown = null;
+
+  for (const model of GROQ_MODELS) {
+    try {
+      const params = buildGroqParams(model, messages, maxCompletionTokens);
+      const result = await client.chat.completions.create(params as any);
+      const choice = result?.choices?.[0];
+      const text = (choice?.message?.content ?? "").trim();
+      if (text) {
+        return text;
+      }
+      console.warn(
+        `${tag} Model ${model} returned empty content (finish_reason: ${choice?.finish_reason ?? "unknown"}). Trying next model.`
+      );
+    } catch (err: any) {
+      lastError = err;
+      const status = err?.status ?? err?.response?.status ?? "";
+      console.warn(
+        `${tag} Model ${model} failed${status ? ` (status ${status})` : ""}: ${err?.message || err}. Trying next model.`
+      );
+    }
+  }
+
+  if (lastError) {
+    throw lastError;
+  }
+  throw new Error("All Groq models returned empty content");
+}
 
 // ─── Author definitions ────────────────────────────────────────────────────────
 export const AUTHORS = [
@@ -114,13 +181,18 @@ export interface TrendingTopicsResult {
   summary: string;
 }
 
-async function tavilySearch(topic: string, client: TavilyClient): Promise<string> {
+function truncateSearchContext(text: string, maxChars: number): string {
+  if (!text || text.length <= maxChars) return text;
+  return `${text.slice(0, maxChars)}\n...`;
+}
+
+async function tavilySearch(topic: string, client: TavilyClient, maxChars: number = 4000): Promise<string> {
   try {
     const data = await client.search(topic, {
       searchDepth: "advanced",
     });
     const results = Array.isArray(data?.results) ? data.results : [];
-    return results
+    const formatted = results
       .map((r: any, i: number) => {
         const title = r?.title ? String(r.title) : `Result ${i + 1}`;
         const url = r?.url ? String(r.url) : "";
@@ -128,17 +200,31 @@ async function tavilySearch(topic: string, client: TavilyClient): Promise<string
         return `- ${title}${url ? ` (${url})` : ""}\n${content}`;
       })
       .join("\n");
+    return truncateSearchContext(formatted, maxChars);
   } catch {
     return "";
   }
 }
 
-async function tavilySearchSources(topic: string, client: TavilyClient): Promise<string[]> {
+async function tavilySearchWithSources(
+  topic: string,
+  client: TavilyClient,
+  maxChars: number = 5000
+): Promise<{ searchContext: string; sources: string[] }> {
   try {
     const data = await client.search(topic, {
       searchDepth: "advanced",
     });
     const results = Array.isArray(data?.results) ? data.results : [];
+    const formatted = results
+      .map((r: any, i: number) => {
+        const title = r?.title ? String(r.title) : `Result ${i + 1}`;
+        const url = r?.url ? String(r.url) : "";
+        const content = r?.content ? String(r.content) : "";
+        return `- ${title}${url ? ` (${url})` : ""}\n${content}`;
+      })
+      .join("\n");
+
     const urls = results
       .map((r: any) => (r?.url ? String(r.url) : ""))
       .filter((u: string) => u && u.startsWith("http"));
@@ -147,9 +233,13 @@ async function tavilySearchSources(topic: string, client: TavilyClient): Promise
       if (!unique.includes(url)) unique.push(url);
       if (unique.length >= 6) break;
     }
-    return unique;
+
+    return {
+      searchContext: truncateSearchContext(formatted, maxChars),
+      sources: unique,
+    };
   } catch {
-    return [];
+    return { searchContext: "", sources: [] };
   }
 }
 
@@ -345,14 +435,14 @@ Topic: ${topic}
 Lines:
 ${lines.join("\n")}`;
   try {
-    const result = await ai.groq.chat.completions.create({
-      model: GROQ_MODEL,
-      messages: [
-        { role: "system" as const, content: "You are a social media editor producing concise, punchy hooks." },
-        { role: "user" as const, content: prompt },
+    const text = await createGroqCompletion(
+      ai.groq,
+      [
+        { role: "system", content: "You are a social media editor producing concise, punchy hooks." },
+        { role: "user", content: prompt },
       ],
-    });
-    const text = result?.choices?.[0]?.message?.content ?? "";
+      { maxCompletionTokens: 512, logTag: "[Groq][FB-Hooks]" }
+    );
     const parsed = safeJsonParse(text);
     const out = Array.isArray(parsed?.lines) ? parsed.lines.map((l: any) => String(l || "").trim()).filter(Boolean) : [];
     if (out.length >= 2) return out.slice(0, 2);
@@ -495,14 +585,14 @@ Draft:
 ${content}`;
 
   try {
-    const result = await ai.groq.chat.completions.create({
-      model: GROQ_MODEL,
-      messages: [
-        { role: "system" as const, content: "You are a professional editor expanding a draft blog post to the target length without fluff." },
-        { role: "user" as const, content: expandPrompt },
+    const text = await createGroqCompletion(
+      ai.groq,
+      [
+        { role: "system", content: "You are a professional editor expanding a draft blog post to the target length without fluff." },
+        { role: "user", content: expandPrompt },
       ],
-    });
-    const text = result?.choices?.[0]?.message?.content ?? "";
+      { maxCompletionTokens: 6144, logTag: "[Groq][Expand]" }
+    );
     const cleaned = convertHtmlToMarkdown(text.replace(/```[\s\S]*?```/g, "").trim());
     return cleaned || content;
   } catch {
@@ -518,14 +608,57 @@ function appendSourceCitation(content: string, sources: string[]): string {
   return `${content}\n\n## Source Citation\n${list}`;
 }
 
-async function replicateGenerateImage(prompt: string, client: Replicate): Promise<string | null> {
-  const output = await client.run(REPLICATE_MODEL, { input: { prompt } });
-  const anyOutput = output as any;
-  if (anyOutput?.url && typeof anyOutput.url === "function") {
-    return anyOutput.url();
+function extractReplicateUrl(output: any): string | null {
+  if (!output) return null;
+  if (typeof output?.url === "function") {
+    return String(output.url());
   }
-  if (Array.isArray(output) && output.length > 0) return String(output[0]);
+  if (Array.isArray(output) && output.length > 0) {
+    const first = output[0];
+    if (typeof first?.url === "function") return String(first.url());
+    return String(first);
+  }
   if (typeof output === "string") return output;
+  return null;
+}
+
+async function replicateGenerateImage(prompt: string, client: Replicate): Promise<string | null> {
+  let lastError: unknown = null;
+
+  for (const model of REPLICATE_MODELS) {
+    try {
+      console.log(`[Replicate][Image] Trying model: ${model}`);
+      const output = await client.run(model, {
+        input: {
+          prompt,
+          aspect_ratio: "16:9",
+          output_format: "png",
+        },
+      });
+      const url = extractReplicateUrl(output);
+      if (url) return url;
+    } catch (err: any) {
+      lastError = err;
+      const msg = String(err?.message || err || "");
+      console.warn(`[Replicate][Image] Model ${model} failed: ${msg.slice(0, 300)}`);
+      // Retry once with minimal `{ prompt }` if the model rejected optional parameters (422)
+      if (msg.includes("422")) {
+        try {
+          const retryOutput = await client.run(model, { input: { prompt } });
+          const retryUrl = extractReplicateUrl(retryOutput);
+          if (retryUrl) return retryUrl;
+        } catch (retryErr: any) {
+          lastError = retryErr;
+        }
+      }
+      // Do not keep trying paid models if the account is unauthorized or out of credits
+      if (msg.includes("status 401") || msg.includes("status 402")) {
+        break;
+      }
+    }
+  }
+
+  if (lastError) throw lastError;
   return null;
 }
 
@@ -620,17 +753,17 @@ export const generateSEOInsights = async (topic: string): Promise<SEOData> => {
   }
 
   try {
-    console.log("[Groq][SEO] Building model: openai/gpt-oss-120b");
-    const searchContext = await tavilySearch(topic, ai.tavilyClient);
+    console.log(`[Groq][SEO] Building model: ${GROQ_MODELS[0]}`);
+    const searchContext = await tavilySearch(topic, ai.tavilyClient, 3500);
     console.log("[Groq][SEO] Model ready. Sending grounded request with tavily search.");
     
-    const result = await ai.groq.chat.completions.create({
-          model: GROQ_MODEL,
-          messages: [
-            ...(searchContext ? [{ role: "system" as const, content: `Search results:\n${searchContext}` }] : []),
-            { 
-              role: "user" as const, 
-              content: `You are ForMe Ai's Research Intelligence Module — a specialized 
+    const text = await createGroqCompletion(
+      ai.groq,
+      [
+        ...(searchContext ? [{ role: "system" as const, content: `Search results:\n${searchContext}` }] : []),
+        { 
+          role: "user" as const, 
+          content: `You are ForMe Ai's Research Intelligence Module — a specialized 
 SEO and Generative Engine Optimization analyst working for 
 Zain and Zahid's digital agency (Blogistan).
 
@@ -690,12 +823,12 @@ Return strictly in this JSON structure:
 }
 
 Topic: ${topic}` 
-            } 
-          ],
-        });
+        } 
+      ],
+      { maxCompletionTokens: 2048, logTag: "[Groq][SEO]" }
+    );
     console.log("[Groq][SEO] Response received from Groq.");
 
-    const text = result?.choices?.[0]?.message?.content ?? "";
     console.log(`[Groq][SEO] Raw response length: ${text?.length ?? 0}`);
     const jsonStr = extractJsonCandidate(text);
     console.log(`[Groq][SEO] JSON candidate length: ${jsonStr?.length ?? 0}`);
@@ -714,6 +847,22 @@ Topic: ${topic}`
     return generateSEOFallback(topic);
   }
 };
+
+function markdownToBlogPost(rawText: string, topic: string, seo: SEOData): BlogPost {
+  const cleaned = convertHtmlToMarkdown(rawText);
+  const stripped = stripSourceSection(cleaned);
+  const titleAndContent = extractMarkdownTitle(stripped.cleaned, topic);
+  const content = titleAndContent.content || cleaned;
+  const excerpt = content.split(/\s+/).slice(0, 28).join(" ");
+  return {
+    title: titleAndContent.title || `${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026`,
+    content,
+    excerpt: excerpt || `A summary regarding ${topic}.`,
+    seo,
+    sources: normalizeSources(stripped.sources),
+    authorId: AUTHORS[1].id,
+  };
+}
 
 /**
  * 2. Generates the actual blog content using the "Deep-Prose" engine.
@@ -742,8 +891,7 @@ export const generateBlogContent = async (
     const requirementsBlock = trimmedRequirements
       ? `\n\n[Special Requirements]\n${trimmedRequirements}`
       : '';
-    const searchContext = await tavilySearch(topic, ai.tavilyClient);
-    const groundedSources = await tavilySearchSources(topic, ai.tavilyClient);
+    const { searchContext, sources: groundedSources } = await tavilySearchWithSources(topic, ai.tavilyClient, 5000);
     const exactKeywords = normalizeSources(seo.trendingKeywords);
 
     // ── UPDATED SYSTEM INSTRUCTION ──────────────────────────────────────────
@@ -917,12 +1065,12 @@ understand a specific opportunity. Content that
 exists purely to serve ads will be rejected by 
 Google's systems and must never be produced.`;
 
-    const result = await ai.groq.chat.completions.create({
-      model: GROQ_MODEL,
-      messages: [
-        { role: "system" as const, content: systemInstruction },
+    const text = await createGroqCompletion(
+      ai.groq,
+      [
+        { role: "system", content: systemInstruction },
         ...(searchContext ? [{ role: "system" as const, content: `Search results:\n${searchContext}` }] : []),
-        { role: "user" as const, content: `Deep-dive into "${topic}". 
+        { role: "user", content: `Deep-dive into "${topic}". 
         Use real-time search to extract the latest 2026 data and context.
         SEO Strategy: ${seo.trendingKeywords.join(", ")}. 
         Search Intent: ${seo.searchVolumeInsights}.
@@ -939,38 +1087,42 @@ Do NOT include a Source Citation section or link list.
 Ensure blank lines between paragraphs and H2/H3 headings.
 Ensure the markdown table uses proper pipe | syntax.` },
       ],
-    });
+      { maxCompletionTokens: 8192, logTag: "[Groq][Content]" }
+    );
     console.log("[Groq][Content] Response received from Groq.");
-
-    const text = result?.choices?.[0]?.message?.content ?? "";
     console.log(`[Groq][Content] Raw response length: ${text?.length ?? 0}`);
-    let blog: BlogPost;
-    try {
-      const parsed = safeJsonParse(text);
-      blog = normalizeBlogResponse(parsed, topic, seo);
-    } catch {
-      console.warn(`[Groq][Content] JSON parsing failed. Coercing blog content from text output.`);
-      const cleaned = convertHtmlToMarkdown((text || "").trim());
-      const stripped = stripSourceSection(cleaned);
-      const titleAndContent = extractMarkdownTitle(stripped.cleaned, topic);
-      const excerpt = titleAndContent.content.split(/\s+/).slice(0, 28).join(" ");
-      blog = {
-        title: titleAndContent.title || `${topic.charAt(0).toUpperCase() + topic.slice(1)}: Key Insights for 2026`,
-        content: titleAndContent.content || `We encountered a temporary formatting issue while generating content for ${topic}.`,
-        excerpt: excerpt || `A summary regarding ${topic}.`,
-        seo,
-        sources: normalizeSources(stripped.sources),
-        authorId: AUTHORS[1].id,
-      };
+
+    if (!text.trim()) {
+      return generateContentFallback(topic, seo);
     }
-    console.log(`[Groq][Content] JSON parsing successful. Title: "${blog?.title ?? "N/A"}"`);
+
+    let blog: BlogPost;
+    const trimmedText = text.trim();
+    const looksLikeJson = trimmedText.startsWith("{") || /^```json/i.test(trimmedText);
+    if (looksLikeJson) {
+      try {
+        const parsed = safeJsonParse(trimmedText);
+        blog = normalizeBlogResponse(parsed, topic, seo);
+        console.log(`[Groq][Content] JSON parsing successful. Title: "${blog?.title ?? "N/A"}"`);
+      } catch {
+        console.warn(`[Groq][Content] JSON parsing failed. Coercing blog content from markdown output.`);
+        blog = markdownToBlogPost(trimmedText, topic, seo);
+      }
+    } else {
+      blog = markdownToBlogPost(trimmedText, topic, seo);
+      console.log(`[Groq][Content] Markdown parsed successfully. Title: "${blog.title}"`);
+    }
+
+    if (!blog.content || !blog.content.trim()) {
+      return generateContentFallback(topic, seo);
+    }
+
     const sources = normalizeSources((blog as BlogPost).sources || []);
     const combinedSources = normalizeSources([
       ...sources,
       ...groundedSources,
     ]);
-    let content = blog.content || "";
-    content = convertHtmlToMarkdown(content);
+    let content = convertHtmlToMarkdown(blog.content);
     content = await expandContentIfNeeded(content, topic, ai, 700);
     content = ensureKeywordsPresent(content, exactKeywords);
     // NO source citation in content - handled by PostPage
@@ -1001,7 +1153,7 @@ export const generateBlogImage = async (topic: string, title: string, style: str
   }
 
   try {
-    console.log("[Replicate][Image] Building model: black-forest-labs/flux-2-pro");
+    console.log(`[Replicate][Image] Building model: ${REPLICATE_MODELS[0]}`);
      const prompt = `You are ForMe Ai's Visual Intelligence Module. Your objective 
 is to generate original, brand-authentic imagery that 
 satisfies Google's 2026 image originality signals and 
@@ -1031,7 +1183,7 @@ vibrant, warm, energetic compositions.
 Technical Requirements: Ultra realistic rendering. 
 No text, watermarks, or logos embedded within 
 the image. Clean modern look aligned to the 
-blog's visual identity.
+blog's visual identity. Requested style: ${style}.
 
 Topic: ${topic}. Title: ${title}.`;
 
@@ -1041,6 +1193,9 @@ Topic: ${topic}. Title: ${title}.`;
 
     if (imageUrl) {
       const imageRes = await fetch(imageUrl);
+      if (!imageRes.ok) {
+        throw new Error(`Failed to fetch generated image (${imageRes.status} ${imageRes.statusText})`);
+      }
       const buffer = await imageRes.arrayBuffer();
       const base64 = arrayBufferToBase64(buffer);
       console.log("[Replicate][Image] Inline image data found. Returning base64 image.");
@@ -1048,8 +1203,8 @@ Topic: ${topic}. Title: ${title}.`;
     }
     console.warn(`[Replicate][Image] No inline image data in response for topic "${topic}". Moving to image fallback.`);
     return generateImageFallback(topic);
-  } catch (e) {
-    console.error(`[Replicate][Image] Image generation failed for topic "${topic}".`, e);
+  } catch (e: any) {
+    console.error(`[Replicate][Image] Image generation failed for topic "${topic}":`, e?.message || e);
     console.warn(`[Replicate][Image] Moving to image fallback for topic "${topic}".`);
     return generateImageFallback(topic);
   }
@@ -1091,14 +1246,14 @@ Output JSON:
 }`;
 
   try {
-    const result = await ai.groq.chat.completions.create({
-      model: GROQ_MODEL,
-      messages: [
-        { role: "system" as const, content: systemPrompt },
-        { role: "user" as const, content: userPrompt },
+    const text = await createGroqCompletion(
+      ai.groq,
+      [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
       ],
-    });
-    const text = result?.choices?.[0]?.message?.content ?? "";
+      { maxCompletionTokens: 1024, logTag: "[Groq][FB-Post]" }
+    );
     const parsed = safeJsonParse(text);
     const post = {
       text: String(parsed?.text || fallback.text),
@@ -1170,14 +1325,14 @@ Search results:
 ${searchContext || "No search results available."}`;
 
   try {
-    const result = await ai.groq.chat.completions.create({
-      model: GROQ_MODEL,
-      messages: [
-        { role: "system" as const, content: systemPrompt },
-        { role: "user" as const, content: userPrompt },
+    const text = await createGroqCompletion(
+      ai.groq,
+      [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
       ],
-    });
-    const text = result?.choices?.[0]?.message?.content ?? "";
+      { maxCompletionTokens: 2048, logTag: "[Groq][Crawler]" }
+    );
     console.log(`[Groq][Crawler] Raw response length: ${text?.length ?? 0}`);
     let parsed: TrendingTopicsResult;
     try {

@@ -546,15 +546,20 @@ export default function App() {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(errText || 'Generation failed');
+        const errMsg = await readApiError(res);
+        throw new Error(
+          errMsg && !errMsg.trim().startsWith('<')
+            ? errMsg
+            : `Server error (${res.status || 'timeout'})`
+        );
       }
       const blogContent = await res.json();
       setBlog(normalizeGeneratedBlog(blogContent));
       setStep('final');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Generation failed:', error);
-      alert('Something went wrong during generation. Please try again.');
+      const message = error?.message ? `Something went wrong during generation: ${error.message}` : 'Something went wrong during generation. Please try again.';
+      alert(message);
       setStep('idle');
     } finally {
       setLoading(false);
